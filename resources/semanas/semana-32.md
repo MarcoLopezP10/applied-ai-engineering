@@ -31,7 +31,7 @@
 ```bash
 git checkout main && git pull
 git checkout -b semana32-despliegue-agente
-cd projects/03-support-agent
+cd projects/04-support-agent
 ```
 
 > **Memoria del servidor:** DocuChat, el agente, el worker, el CRM, Redis y Caddy no caben en una t3.micro. Cambia la instancia a **t3.small** (EC2 → Stop → Actions → Instance settings → Change instance type → Start) y actualiza la IP en DuckDNS si cambia. Revisa el coste en tu presupuesto.
@@ -129,7 +129,7 @@ curl -s -X POST localhost:8002/chat -H "X-API-Key: TU_CLAVE" -H "Content-Type: a
   -d '{"mensaje": "¿Cuántos días tengo para devolver algo?"}'
 ```
 
-**Paso 2 · Imagen (25 min).** `projects/03-support-agent/Dockerfile`:
+**Paso 2 · Imagen (25 min).** `projects/04-support-agent/Dockerfile`:
 
 ```dockerfile
 FROM python:3.11-slim
@@ -351,7 +351,7 @@ En `App.tsx`, añade dos botones arriba ("DocuChat" y "Agente de soporte") que c
 ### Domingo 6 · 15 min · Checkpoint
 
 1. **Checkpoint:** fin de S32 en la tabla del roadmap: MCP, integraciones, guardrails, evals y despliegue; 46 problemas, 33 candidaturas y 13 contactos.
-2. Sección **Deployment** en el README del proyecto 03 con la URL de la demo y el diagrama de servicios.
+2. Sección **Deployment** en el README del proyecto 04 con la URL de la demo y el diagrama de servicios.
 3. Log semanal, PR y merge.
 
 ---

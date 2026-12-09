@@ -29,7 +29,7 @@
 ```bash
 git checkout main && git pull
 git checkout -b semana26-agente-soporte
-mkdir -p projects/03-support-agent && cd projects/03-support-agent
+mkdir -p projects/04-support-agent && cd projects/04-support-agent
 uv init --app --name support-agent . && rm main.py
 mkdir -p mock_crm agent tests scenarios docs
 touch mock_crm/__init__.py agent/__init__.py
@@ -379,7 +379,7 @@ git add -A && git commit -m "Support agent: herramientas del CRM, grafo y chat"
 
 ### Domingo 25 · 15 min · Cierre
 
-1. README provisional del proyecto 03 con: el problema (TechStore), cómo arrancar el CRM y el chat, y la tabla de las 10 conversaciones.
+1. README provisional del proyecto 04 con: el problema (TechStore), cómo arrancar el CRM y el chat, y la tabla de las 10 conversaciones.
 2. Log semanal, PR y merge.
 
 ---
@@ -401,4 +401,4 @@ git add -A && git commit -m "Support agent: herramientas del CRM, grafo y chat"
 | `Error de conexión con el CRM` | El CRM no está arrancado en el puerto 8001. |
 | El agente da información sin pedir el email | Refuerza la regla 1 y añade "si el cliente no ha dado su email, pídeselo y no uses ninguna otra herramienta". |
 | Pone prioridad media a un premium | Comprueba que `buscar_cliente` devuelve el plan y que la docstring de `crear_ticket` explica las prioridades. |
-| `ModuleNotFoundError: agent` | Ejecuta con `uv run python -m agent.chat` desde `projects/03-support-agent`. |
+| `ModuleNotFoundError: agent` | Ejecuta con `uv run python -m agent.chat` desde `projects/04-support-agent`. |

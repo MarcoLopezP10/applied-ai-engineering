@@ -36,7 +36,7 @@ CRM ──webhook firmado──▶ receptor (/webhooks/ticket) ──▶ cola (R
 ```bash
 git checkout main && git pull
 git checkout -b semana29-integraciones
-cd projects/03-support-agent
+cd projects/04-support-agent
 uv add redis
 ```
 
@@ -336,7 +336,7 @@ git add -A && git commit -m "Support agent: worker con idempotencia, reintentos 
 
 3. **Pruébalo:** con todo arrancado, crea un ticket "El monitor llegó con la pantalla rota" → en `#soporte` debe aparecer la categoría, la prioridad y una respuesta sugerida que mencione la foto en 48 h de tus políticas.
 
-Añade al README del proyecto 03 una sección **Integrations** con el diagrama de arriba.
+Añade al README del proyecto 04 una sección **Integrations** con el diagrama de arriba.
 
 **Carrera, 1 h · 2 candidaturas.** Si alguna es de FDE, esta semana es tu mejor ejemplo: "conecté un CRM con un agente mediante webhooks firmados, una cola con idempotencia y notificaciones a Slack".
 

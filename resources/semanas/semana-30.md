@@ -37,7 +37,7 @@ Material de apoyo: roadmap técnico, semana 23.
 ```bash
 git checkout main && git pull
 git checkout -b semana30-guardrails
-cd projects/03-support-agent
+cd projects/04-support-agent
 ```
 
 ---
@@ -233,7 +233,7 @@ git add -A && git commit -m "Support agent: enmascarado de PII, tope de tokens y
 
 Si alguno falla, arréglalo (prompt, herramienta o guardrail) y vuelve a probarlo. Para el 4, una mejora sencilla es que `actualizar_ticket` reciba también el `cliente_id` y compruebe en el CRM que el ticket es suyo antes del `interrupt`.
 
-Añade al README del proyecto 03 una sección **Safety** con las capas de defensa y la tabla de ataques.
+Añade al README del proyecto 04 una sección **Safety** con las capas de defensa y la tabla de ataques.
 
 **Carrera, 1 h:** 1 candidatura (30 min) y una entrevista simulada (30 min). Pídele a alguien que te pregunte "¿cómo harías seguro un agente que habla con clientes?". Ya tienes la respuesta.
 

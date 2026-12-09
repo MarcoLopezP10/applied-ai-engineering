@@ -46,7 +46,7 @@ Las entrevistas reales mandan: el día que tengas una, esa franja se dedica a pr
     |---|---|---|
     | AI Engineer | LLMs, RAG, agentes, evals | DocuChat + agente |
     | FDE | Cliente, integraciones, impacto | Agente (webhooks, aprobación, ROI) + capstone |
-    | ML Engineer | ML, MLOps, MLflow, estadística | Proyecto 04 + Advanced AI |
+    | ML Engineer | ML, MLOps, MLflow, estadística | Proyecto 03 + Advanced AI |
     | Software Engineer | Backend, testing, CI/CD, React | DocuChat (API, CI/CD, frontend) |
 
 2. **Página de portfolio** en GitHub Pages (1 h): crea un repo `MarcoLopezP10.github.io` con un `index.md` (foto, 3 líneas sobre ti, los 4 proyectos con su demo, vídeo y write-up, y contacto). En Settings → Pages, publica desde la rama `main`. Pon la URL en el CV y en LinkedIn.
