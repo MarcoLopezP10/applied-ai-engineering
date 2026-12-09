@@ -13,6 +13,14 @@ def test_missing_key_fails_at_load(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         get_settings()
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_key_fails_at_load(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
+    """The usual first run: .env copied from .env.example, key not pasted yet."""
+    monkeypatch.setenv("GOOGLE_API_KEY", blank)
+    with pytest.raises(ValidationError, match="GOOGLE_API_KEY is empty"):
+        get_settings()
+
+
 def test_key_is_hidden_when_printed() -> None:
     settings = get_settings()
     assert "test-key" not in repr(settings) and "test-key" not in str(settings)
