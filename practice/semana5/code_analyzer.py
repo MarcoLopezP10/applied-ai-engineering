@@ -1,4 +1,5 @@
 """Semana 5 · Code Analyzer: analiza código Python y devuelve un análisis estructurado."""
+
 import os
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ client = OpenAI(
 
 class CodeAnalysis(BaseModel):
     """Lo que el modelo TIENE que devolver. Si no cumple esto, no vale."""
+
     complexity: Literal["low", "medium", "high"]
     summary: str = Field(min_length=10)
     improvements: list[str]
@@ -67,7 +69,10 @@ def call_model(messages: list[dict], temperature: float) -> str:
             )
             return response.choices[0].message.content or ""
         except (APIStatusError, APIConnectionError) as e:
-            print(f"{modelo} no disponible ({type(e).__name__}), probando otro...", file=sys.stderr)
+            print(
+                f"{modelo} no disponible ({type(e).__name__}), probando otro...",
+                file=sys.stderr,
+            )
     raise RuntimeError("Ningún modelo está disponible ahora mismo. Espera un minuto.")
 
 
@@ -81,19 +86,28 @@ def analyze_code(code: str, temperature: float = 0.3) -> CodeAnalysis:
         try:
             return CodeAnalysis.model_validate_json(texto)
         except ValidationError as error:
-            print(f"Intento {intento + 1}: JSON no válido, reintentando...", file=sys.stderr)
+            print(
+                f"Intento {intento + 1}: JSON no válido, reintentando...",
+                file=sys.stderr,
+            )
             # Le devolvemos su propia respuesta y el error para que lo corrija
             messages.append({"role": "assistant", "content": texto})
-            messages.append({
-                "role": "user",
-                "content": f"Tu JSON no es válido:\n{error}\nCorrígelo y devuelve solo el JSON.",
-            })
-    raise ValueError(f"El modelo no devolvió un JSON válido tras {MAX_INTENTOS} intentos")
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Tu JSON no es válido:\n{error}\nCorrígelo y devuelve solo el JSON.",
+                }
+            )
+    raise ValueError(
+        f"El modelo no devolvió un JSON válido tras {MAX_INTENTOS} intentos"
+    )
 
 
 def main() -> None:
     if len(sys.argv) < 2:
-        print("Uso: uv run python practice/semana5/code_analyzer.py <archivo.py> [temperatura]")
+        print(
+            "Uso: uv run python practice/semana5/code_analyzer.py <archivo.py> [temperatura]"
+        )
         sys.exit(1)
     code = Path(sys.argv[1]).read_text(encoding="utf-8")
     temperature = float(sys.argv[2]) if len(sys.argv) > 2 else 0.3

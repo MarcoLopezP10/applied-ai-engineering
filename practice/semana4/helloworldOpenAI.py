@@ -10,10 +10,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="gemini-3.5-flash",
-    messages=[
-        {"role":"user","content":"Say hi"}
-    ]
+    model="gemini-3.5-flash", messages=[{"role": "user", "content": "Say hi"}]
 )
 
 print(response.choices[0].message.content)

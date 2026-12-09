@@ -17,6 +17,7 @@ client = OpenAI(
     timeout=30,  # si en 30 s no responde, pasamos al siguiente modelo
 )
 
+
 def chat(user_message: str, history: list) -> str:
     """Envía mensaje y devuelve respuesta"""
     history.append({"role": "user", "content": user_message})
@@ -25,39 +26,39 @@ def chat(user_message: str, history: list) -> str:
     for model in MODELOS:
         try:
             response = client.chat.completions.create(
-                model=model,
-                messages=history,
-                temperature=0.7
+                model=model, messages=history, temperature=0.7
             )
             break
         except (InternalServerError, RateLimitError, APITimeoutError) as e:
-            console.print(f"[dim]{model} no disponible ({type(e).__name__}), probando otro modelo...[/dim]")
+            console.print(
+                f"[dim]{model} no disponible ({type(e).__name__}), probando otro modelo...[/dim]"
+            )
     else:
         history.pop()  # quitamos la pregunta sin respuesta del historial
         return "⚠️ Ningún modelo está disponible ahora mismo. Espera un minuto y vuelve a intentarlo."
 
     assistant_message = response.choices[0].message.content
     history.append({"role": "assistant", "content": assistant_message})
-    
+
     return assistant_message
+
 
 def main():
     console.print("[bold green]Chatbot CLI[/bold green]")
     console.print("Escribe 'exit' para salir\n")
-    
-    history = [
-        {"role": "system", "content": "Eres un asistente útil y conciso."}
-    ]
-    
+
+    history = [{"role": "system", "content": "Eres un asistente útil y conciso."}]
+
     while True:
         user_input = input("Tú: ")
         if user_input.lower() == "exit":
             break
-        
+
         response = chat(user_input, history)
         console.print("\n[bold blue]Bot:[/bold blue]")
         console.print(Markdown(response))
         console.print()
+
 
 if __name__ == "__main__":
     main()
