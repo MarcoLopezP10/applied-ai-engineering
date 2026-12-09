@@ -20,7 +20,7 @@ The approach is hands-on: every week ends with working, tested code committed to
 
 | # | Project | What it shows | Status |
 |:---:|---|---|:---:|
-| 01 | [**CLI AI Assistant**](projects/01-cli-ai-assistant) | LLM APIs, tool calling, streaming, tests | In progress |
+| 01 | [**CLI AI Assistant**](projects/01-cli-ai-assistant) | LLM APIs, tool calling, streaming, persistent history, 41 offline tests in CI | Done · demo GIF pending |
 | 02 | **DocuChat** | RAG over PDFs with cited answers, evals, observability, AWS deployment, React + TypeScript frontend | Planned (Dec 2026 – Mar 2027) |
 | 03 | **Support Agent** | LangGraph agent over a mock CRM: memory, human approval, MCP server, webhooks and queues, guardrails, agent evals | Planned (Apr – Jun 2027) |
 | 04 | **ML in Production** | Model tracked with MLflow, served with FastAPI in Docker, with drift monitoring | Planned (Mar – Apr 2027) |
@@ -39,12 +39,13 @@ Each project README covers the problem, architecture, decisions and trade-offs, 
 | 4 | LLM fundamentals: tokens, prompting and API usage | Done |
 | 5 | Prompt engineering and structured outputs: [Code Analyzer](practice/semana5/code_analyzer.py) with Pydantic validation and retry | Done |
 | 6 | Tool calling and streaming: [CLI AI Assistant](projects/01-cli-ai-assistant) with a guarded file tool and 21 offline tests | Done |
-| 7 | CLI AI Assistant: persistent history, typed config and demo | Next |
+| 7 | CLI AI Assistant: persistent history, typed config with `pydantic-settings`, latency metrics | Done |
+| 8 | Exams (minimum mode) | Next |
 | 9–11 | Docker, pgvector, embeddings and DocuChat v0 | Planned |
 
 Weekly exercises and code are described in the [practice log](practice/README.md). Algorithm practice is tracked in [`practice/algoritmos`](practice/algoritmos/README.md): **2 problems solved** (NeetCode 150).
 
-_Last updated: end of week 6 (9 Dec 2026)._
+_Last updated: end of week 7 (9 Dec 2026)._
 
 ---
 

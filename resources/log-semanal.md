@@ -4,6 +4,18 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 7 · 7–13 dic 2026
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - CLI AI Assistant terminado: historial persistente con `--reset`, recorte seguro (sin partir rondas de herramientas), configuración validada con `pydantic-settings`
+    - 41 tests sin API en CI; latencia medida (1,5 s sin herramientas, ~3 s con una ronda)
+    - Pendiente: GIF de demo
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+
+---
+
 ## Semana 6 · 30 nov – 6 dic 2026 (hecha el 9 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:
