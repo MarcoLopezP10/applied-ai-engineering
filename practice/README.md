@@ -36,6 +36,10 @@ Weekly exercises from my [AI Engineer roadmap](../README.md). Each folder contai
 
 - [CLI AI Assistant](../projects/01-cli-ai-assistant): terminal assistant with tool calling (read files safely, current time), model fallback and streaming responses. Project in progress (finished in week 7).
 
+## Week 7: Finishing the CLI AI Assistant
+
+- [CLI AI Assistant](../projects/01-cli-ai-assistant): persistent history with `--reset` and safe trimming, configuration validated with `pydantic-settings`, 41 offline tests and latency measured against Gemini. Done except the demo GIF.
+
 ---
 
 ## Running locally
