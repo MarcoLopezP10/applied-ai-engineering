@@ -14,7 +14,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
       # Each project under projects/ with its own pyproject.toml is checked on its own.
       # Practice code from weeks 1-5 is out of scope on purpose.
