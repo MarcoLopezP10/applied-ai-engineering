@@ -4,6 +4,18 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 6 · 30 nov – 6 dic 2026 (hecha el 9 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - CLI AI Assistant: bucle de tool calling con 2 herramientas (`current_time`, `read_file` con guardrail de carpeta), modelos de respaldo y streaming
+    - 21 tests con un LLM simulado (sin key ni red) y CI en GitHub Actions para `projects/`
+    - Fallo real con Gemini: hay que devolver el `thought_signature` de cada tool call (si no, 400) y en streaming manda `index=None`; arreglado con tests de regresión
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+
+---
+
 ## Semana 5 · 23–29 nov 2026
 - Horas: más de las previstas (3,5 h técnico · 1 h algoritmos · 1 h carrera); no las medí
 - Hecho:
