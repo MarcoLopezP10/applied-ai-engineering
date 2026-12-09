@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  projects:
+    name: Lint and test projects
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      # Each project under projects/ with its own pyproject.toml is checked on its own.
+      # Practice code from weeks 1-5 is out of scope on purpose.
+      # Tests mock the LLM, so no API key is needed here.
+      - name: Ruff and pytest per project
+        run: |
+          shopt -s nullglob
+          found=0
+          for manifest in projects/*/pyproject.toml; do
+            dir=$(dirname "$manifest")
+            found=1
+            echo "::group::$dir"
+            (
+              cd "$dir"
+              uv sync --all-groups
+              uv run --with ruff ruff check .
+              uv run --with ruff ruff format --check .
+              uv run --with pytest pytest -q
+            )
+            echo "::endgroup::"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No projects with a pyproject.toml yet: nothing to check."
+          fi
