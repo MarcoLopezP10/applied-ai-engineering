@@ -4,10 +4,17 @@ from collections.abc import Iterator
 from types import SimpleNamespace as NS
 from typing import Any
 
+import httpx2
 import pytest
+from openai import APIConnectionError, APITimeoutError
 
 from cli_assistant import agent
-from cli_assistant.agent import TOO_MANY_STEPS, respond, turn_from_stream
+from cli_assistant.agent import (
+    TOO_MANY_STEPS,
+    IncompleteAnswerError,
+    respond,
+    turn_from_stream,
+)
 
 
 # ---------- helpers that imitate the shapes the OpenAI SDK returns ----------
@@ -15,12 +22,35 @@ def tool_call(call_id: str, name: str, arguments: str) -> NS:
     return NS(id=call_id, function=NS(name=name, arguments=arguments))
 
 
-def response(content: str | None = None, tool_calls: list[NS] | None = None) -> NS:
-    return NS(choices=[NS(message=NS(content=content, tool_calls=tool_calls))])
+def response(
+    content: str | None = None, tool_calls: list[NS] | None = None, finish_reason: str = "stop"
+) -> NS:
+    message = NS(content=content, tool_calls=tool_calls)
+    return NS(choices=[NS(message=message, finish_reason=finish_reason)])
 
 
-def chunk(content: str | None = None, tool_calls: list[NS] | None = None) -> NS:
-    return NS(choices=[NS(delta=NS(content=content, tool_calls=tool_calls))])
+def chunk(
+    content: str | None = None,
+    tool_calls: list[NS] | None = None,
+    finish_reason: str | None = None,
+) -> NS:
+    delta = NS(content=content, tool_calls=tool_calls)
+    return NS(choices=[NS(delta=delta, finish_reason=finish_reason)])
+
+
+def done(reason: str = "stop") -> NS:
+    """The last chunk of a stream that finished normally."""
+    return chunk(finish_reason=reason)
+
+
+REQUEST = httpx2.Request("POST", "https://example.test/chat/completions")
+
+
+def stream_then_raise(error: Exception, *pieces: str) -> Iterator[NS]:
+    """A stream that sends some text and then fails, like a read timeout half-way."""
+    for piece in pieces:
+        yield chunk(piece)
+    raise error
 
 
 def delta_call(
@@ -128,8 +158,8 @@ def test_streaming_loop_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
     install(
         monkeypatch,
         FakeLLM(
-            iter([chunk(tool_calls=[delta_call(0, "call_1", "current_time", "{}")])]),
-            iter([chunk("Done"), chunk(".")]),
+            iter([chunk(tool_calls=[delta_call(0, "call_1", "current_time", "{}")]), done()]),
+            iter([chunk("Done"), chunk("."), done()]),
         ),
     )
     printed: list[str] = []
@@ -178,3 +208,99 @@ def test_signature_goes_back_to_the_model(monkeypatch: pytest.MonkeyPatch) -> No
 
     sent_back = fake.calls[1][2]["tool_calls"][0]
     assert sent_back["extra_content"] == SIGNATURE
+
+
+# ---------- answers that fail half-way: retried once, never saved incomplete ----------
+def test_stream_without_finish_reason_is_marked_as_cut() -> None:
+    assert turn_from_stream(iter([chunk("Half")]), lambda _t: None).finish_reason is None
+    assert turn_from_stream(iter([chunk("All"), done()]), lambda _t: None).finish_reason == "stop"
+
+
+def test_timeout_mid_stream_is_retried_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = install(
+        monkeypatch,
+        FakeLLM(
+            stream_then_raise(APITimeoutError(request=REQUEST), "Tool cal"),
+            iter([chunk("Tool calling is..."), done()]),
+        ),
+    )
+    retries: list[str] = []
+    history = new_history("What is tool calling?")
+
+    answer = respond(history, stream=True, on_retry=retries.append)
+
+    assert answer == "Tool calling is..."
+    assert len(fake.calls) == 2
+    assert len(retries) == 1 and "APITimeoutError" in retries[0]
+    assert history[2:] == [{"role": "assistant", "content": "Tool calling is..."}]
+
+
+def test_connection_error_twice_gives_a_clear_error_and_saves_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install(
+        monkeypatch,
+        FakeLLM(
+            stream_then_raise(APIConnectionError(request=REQUEST), "Hel"),
+            stream_then_raise(APIConnectionError(request=REQUEST)),
+        ),
+    )
+    history = new_history("hello")
+
+    with pytest.raises(IncompleteAnswerError, match="APIConnectionError"):
+        respond(history, stream=True)
+    assert [m["role"] for m in history] == ["system", "user"]
+
+
+def test_stream_closed_early_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    install(
+        monkeypatch,
+        FakeLLM(
+            iter([chunk("- This repository is a 48-week public build log tracking the")]),
+            iter([chunk("- A 48-week build log."), done()]),
+        ),
+    )
+    retries: list[str] = []
+    history = new_history("Summarize README.md")
+
+    assert respond(history, stream=True, on_retry=retries.append) == "- A 48-week build log."
+    assert "closed before the end" in retries[0]
+    assert history[-1]["content"] == "- A 48-week build log."
+
+
+def test_answer_cut_twice_is_not_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    install(
+        monkeypatch,
+        FakeLLM(iter([chunk("I'")]), iter([chunk("I'm not"), done("length")])),
+    )
+    history = new_history("Read ../../.env")
+
+    with pytest.raises(IncompleteAnswerError, match="cut off"):
+        respond(history, stream=True)
+    assert all(m["role"] != "assistant" for m in history)
+
+
+def test_length_limit_without_streaming_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    install(monkeypatch, FakeLLM(response("Half an", finish_reason="length"), response("Whole.")))
+    printed: list[str] = []
+
+    assert respond(new_history("q"), stream=False, on_text=printed.append) == "Whole."
+    assert printed == ["Whole."]  # the cut answer is never shown
+
+
+def test_openai_tool_calls_finish_reason_counts_as_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(agent, "run_tool", lambda name, args: "13:40")
+    fake = install(
+        monkeypatch,
+        FakeLLM(
+            iter(
+                [chunk(tool_calls=[delta_call(0, "c1", "current_time", "{}")]), done("tool_calls")]
+            ),
+            iter([chunk("13:40"), done()]),
+        ),
+    )
+
+    assert respond(new_history("time?"), stream=True) == "13:40"
+    assert len(fake.calls) == 2  # no retry

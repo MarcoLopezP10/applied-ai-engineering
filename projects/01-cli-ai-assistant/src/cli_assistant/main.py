@@ -9,6 +9,7 @@ from rich.console import Console
 from cli_assistant import history as hist
 from cli_assistant.agent import ToolCall, respond
 from cli_assistant.config import Settings, get_settings
+from cli_assistant.wrap import WordWrapper
 
 app = typer.Typer(help="Terminal AI assistant with tools.", no_args_is_help=True)
 console = Console()
@@ -19,10 +20,39 @@ SYSTEM_PROMPT = (
     "make up the content of a file."
 )
 EXIT_WORDS = {"exit", "quit", "salir"}
+ANSWER_PREFIX = "Assistant: "
 
 
-def show_tool(call: ToolCall) -> None:
-    console.print(f"\n[dim]→ {call.name}({call.arguments})[/dim]")
+class AnswerPrinter:
+    """Prints one answer: streamed text wrapped on word boundaries, tool calls and retries."""
+
+    def __init__(self, out: Console) -> None:
+        self.out = out
+        self.wrapper = WordWrapper(out.width, column=len(ANSWER_PREFIX))
+
+    def start(self) -> None:
+        self.out.print(f"[bold blue]{ANSWER_PREFIX}[/bold blue]", end="")
+
+    def text(self, piece: str) -> None:
+        self._write(self.wrapper.feed(piece))
+
+    def tool(self, call: ToolCall) -> None:
+        self.finish()
+        self.out.print(f"\n[dim]→ {call.name}({call.arguments})[/dim]")
+        self.wrapper.reset()
+
+    def retry(self, problem: str) -> None:
+        self.finish()
+        self.out.print(f"\n[yellow]Warning: {problem}. Retrying once...[/yellow]")
+        self.wrapper.reset()
+
+    def finish(self) -> None:
+        self._write(self.wrapper.flush())
+
+    def _write(self, text: str) -> None:
+        # soft_wrap: the wrapper already placed the line breaks, Rich must not add its own
+        if text:
+            self.out.print(text, end="", markup=False, emoji=False, soft_wrap=True)
 
 
 def load_settings() -> Settings:
@@ -72,15 +102,19 @@ def chat(
         history = hist.trim(history, settings.max_history_messages)
         turn_start = len(history)
         history.append({"role": "user", "content": question})
-        console.print("[bold blue]Assistant:[/bold blue] ", end="")
+        printer = AnswerPrinter(console)
+        printer.start()
         try:
             respond(
                 history,
                 stream=stream,
-                on_text=lambda text: console.print(text, end="", markup=False),
-                on_tool=show_tool,
+                on_text=printer.text,
+                on_tool=printer.tool,
+                on_retry=printer.retry,
             )
-        except RuntimeError as error:  # every model failed
+            printer.finish()
+        except RuntimeError as error:  # every model failed, or no complete answer twice
+            printer.finish()
             # Drop the question and any half-finished tool round, so the history stays valid
             del history[turn_start:]
             console.print(f"\n[red]{error}[/red]")

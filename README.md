@@ -20,7 +20,7 @@
 
 ## At a glance
 
-| **1** | **44** | **7 / 48** | **11** |
+| **1** | **58** | **7 / 48** | **12** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
@@ -63,11 +63,12 @@ I'm not allowed to read files outside the current directory.
 
 **Technical decisions**
 
-- The tool calling loop has no UI code. It is tested with a scripted fake model: 44 tests, no key, no network.
+- The tool calling loop has no UI code. It is tested with a scripted fake model: 58 tests, no key, no network.
 - `read_file` resolves the path and refuses anything outside the working directory. The model can only pass `path`, so it cannot move the sandbox.
 - Tool errors go back to the model as text, with a limit of 3 tool rounds per question.
 - Falls back to the next model on 429, 503 or timeouts. Config is validated at startup and the key is a `SecretStr`.
 - History is trimmed on a user message, so a tool call never loses its result, and saved atomically.
+- A cut or failed stream is retried once and never saved half-done. Streamed text wraps between words.
 
 **Three bugs that only showed up against the real Gemini API**
 
@@ -77,7 +78,7 @@ I'm not allowed to read files outside the current directory.
 | `index=None` in parallel tool calls | In streaming, two parallel calls merged into one (`read_filecurrent_time`) | Group stream pieces by `id` when `index` is missing |
 | Ambiguous date | The model read `09/12/2026` as September 12 | `current_time` returns ISO dates: `2026-12-09 18:03 (Wednesday)` |
 
-Median latency: 1.5 s without tools, about 3 s with one tool round. Setup, metrics and trade-offs are in the [project README](projects/01-cli-ai-assistant#run-it).
+Median latency: 1.5 s without tools, about 3 s with one tool round. The [project README](projects/01-cli-ai-assistant#lessons-learned) has setup, metrics and lessons learned, including how a file the tool reads steered the model.
 
 ### Up next
 

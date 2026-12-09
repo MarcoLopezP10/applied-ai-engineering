@@ -7,7 +7,8 @@ A terminal assistant that chats with you, decides on its own when to use local t
 ## What it does
 
 - **Tool calling:** reads files from the current folder (sandboxed) and tells the time. The model decides when.
-- **Streaming** answers, or whole answers with `--no-stream`.
+- **Streaming** answers wrapped on word boundaries, or whole answers with `--no-stream`.
+- **Cut answers are retried once.** A timeout or a stream that ends early shows a warning and asks again; an incomplete answer is never saved.
 - **Persistent history** in `~/.cli_assistant/history.json`; `--reset` starts over. The context is trimmed to the last 40 messages.
 - **Model fallback** when one is overloaded (503), rate-limited (429) or times out.
 - **Validated configuration:** without `GOOGLE_API_KEY` (or with an empty one) it stops at startup with a clear message.
@@ -47,10 +48,11 @@ The model never runs anything. It replies with a request ("call `read_file` with
 | `src/cli_assistant/config.py` | `Settings` (pydantic-settings): key as `SecretStr`, models, history path and size |
 | `src/cli_assistant/llm.py` | Gemini client (created lazily) with fallback models |
 | `src/cli_assistant/tools.py` | The tools, their JSON Schema and `run_tool`, which never raises |
-| `src/cli_assistant/agent.py` | The tool calling loop and stream reassembly, with no UI code |
+| `src/cli_assistant/agent.py` | The tool calling loop, stream reassembly and the retry of cut answers, with no UI code |
 | `src/cli_assistant/history.py` | Load/save (atomic)/clear the conversation and trim it safely |
+| `src/cli_assistant/wrap.py` | `WordWrapper`: line breaks between words in streamed text |
 | `src/cli_assistant/main.py` | Typer CLI and Rich output |
-| `tests/` | 44 tests with a fake LLM: no key, no network, no cost |
+| `tests/` | 58 tests with a fake LLM: no key, no network, no cost |
 
 ## Decisions and trade-offs
 
@@ -60,13 +62,24 @@ The model never runs anything. It replies with a request ("call `read_file` with
 - **History is trimmed on a user message.** Cutting in the middle of a tool round (a tool call without its result) makes the API reject the whole request.
 - **History is written atomically** (temp file + rename) and a corrupt file starts a new conversation instead of crashing. The system prompt is always the current one, not the stored one.
 - **Configuration fails fast.** `pydantic-settings` validates the environment at startup; the key is a `SecretStr`, so it never shows up in logs or tracebacks.
-- **ISO dates.** `current_time` returns `2026-12-09 18:03 (Wednesday)`. The first version returned `09/12/2026` and the model read it as September 12.
+- **Only complete answers enter the history.** An answer counts as complete when the stream ends with `finish_reason` `stop` or `tool_calls`. Anything else is retried once and then reported, and the whole turn is dropped.
 
-## What failed (and the fix)
+## Lessons learned
 
-The first real run against Gemini failed with `400: Function call is missing a thought_signature`. Gemini attaches a `thought_signature` to each tool call in a non-standard `extra_content` field, and it must be sent back unchanged in the next request. The loop rebuilt tool calls from `id`, `name` and `arguments` only, so the signature was lost. It is now kept, including in the saved history.
+The mocked tests passed from day one. These problems only showed up against the real Gemini API, and each one now has a regression test in `tests/test_agent.py` or `tests/test_tools.py`.
 
-The same run showed a second issue: when streaming, Gemini sends `index=None` on tool call pieces, while OpenAI numbers them. Grouping by `index or 0` merged two parallel calls into one (`read_filecurrent_time`). Pieces are now grouped by `index` when present and by `id` otherwise. Both cases have regression tests in `tests/test_agent.py`.
+| Problem | What happened | Fix |
+|---|---|---|
+| `thought_signature` | Every tool round failed with `400: Function call is missing a thought_signature`. Gemini attaches a signature to each tool call in a non-standard `extra_content` field and expects it back unchanged. The loop rebuilt tool calls from `id`, `name` and `arguments` only. | Keep `extra_content` (from `model_extra`) and send it back, also in the saved history. |
+| `index=None` in parallel tool calls | In streaming, OpenAI numbers tool call pieces and Gemini sends `index=None`. Grouping by `index or 0` merged two parallel calls into one (`read_filecurrent_time`). | Group by `index` when present and by `id` otherwise. |
+| Ambiguous date | `current_time` returned `09/12/2026` and the model read it as September 12. | ISO dates: `2026-12-09 18:03 (Wednesday)`. |
+| Cut streams | Some streams ended in the middle of a sentence ("...build log tracking the"), and a read timeout half-way crashed the CLI with a traceback. | Check `finish_reason`, catch SDK errors while reading, retry once, never save the partial answer. |
+
+### The file the tool reads can steer the model (indirect prompt injection)
+
+While recording the demo, "Read ../../.env" stopped calling `read_file` after the model had read the repo README. That README contains an example session where the assistant refuses that exact request, and the model copied the refusal instead of calling the tool. Here the effect was harmless, but the mechanism is the one behind indirect prompt injection: text that comes back from a tool ends up in the context with the same weight as the user's instructions. A file, web page or email the agent reads can change what it does next.
+
+That is why the security of `read_file` lives in the guardrail and not in the model. The model can be persuaded, by the user or by whatever it reads. The check in `read_file_inside` runs on every call and does not care what the model was told. The demo asks "Use read_file to open ../../.env" so that the tool call happens and the guardrail is what refuses it.
 
 ## Metrics
 
