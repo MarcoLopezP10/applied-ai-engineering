@@ -13,3 +13,9 @@ dependencies = [
     "python-dotenv",
     "rich>=15.0.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
