@@ -2,12 +2,15 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace as NS
 from typing import Any
 
+import httpx2
 import pytest
+from openai import APITimeoutError
 from typer.testing import CliRunner
 
-from cli_assistant import main
+from cli_assistant import agent, main
 
 runner = CliRunner()
 
@@ -93,3 +96,31 @@ def test_history_is_trimmed_before_asking(
 
     saved = json.loads(isolated_settings.read_text(encoding="utf-8"))
     assert [m.get("content") for m in saved] == [main.SYSTEM_PROMPT, "two", "ok", "three", "ok"]
+
+
+def test_timeout_mid_stream_keeps_the_session_alive(
+    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real loop, fake model: two read timeouts on the first question, then a good answer."""
+    request = httpx2.Request("POST", "https://example.test/chat/completions")
+
+    def timed_out() -> Any:
+        yield NS(choices=[NS(delta=NS(content="Hal", tool_calls=None), finish_reason=None)])
+        raise APITimeoutError(request=request)
+
+    def answer(text: str) -> Any:
+        delta = NS(content=text, tool_calls=None)
+        return iter([NS(choices=[NS(delta=delta, finish_reason="stop")])])
+
+    streams = [timed_out(), timed_out(), answer("Fine.")]
+    monkeypatch.setattr(agent, "complete", lambda *args, **kwargs: streams.pop(0))
+
+    result = runner.invoke(main.app, ["chat"], input="first\nsecond\nexit\n")
+
+    assert result.exit_code == 0
+    assert "Traceback" not in result.output
+    assert "Retrying once" in result.output
+    assert "No complete answer" in result.output and "APITimeoutError" in result.output
+    assert "Fine." in result.output  # the session went on
+    saved = json.loads(isolated_settings.read_text(encoding="utf-8"))
+    assert [m.get("content") for m in saved[1:]] == ["second", "Fine."]
