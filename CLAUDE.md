@@ -14,9 +14,10 @@
 - Una rama por semana (semanaN-tema), commits pequeños en inglés con
   Conventional Commits (feat:, fix:, test:, docs:, refactor:, chore:) y PR al
   cerrar la semana.
-- Al cerrar cada semana, el README general (raíz) se actualiza en el mismo PR:
-  tabla Weekly progress (semana, tema, estado y PR) y tabla Projects
-  (qué hace, stack, estado y enlace). Detalles en el paso 3 de `/semana`.
+- Al cerrar cada semana, el README general (raíz) se actualiza en el mismo PR,
+  manteniendo su formato: badge de progreso (weeks N/48), cifras de At a glance
+  (reales, nunca inventadas), Projects, hito del Roadmap y tabla Weekly
+  progress (semana, tema, estado y PR). Detalles en el paso 3 de `/semana`.
 - El repo es público: nada de empresas a las que aplico, estado de procesos,
   salarios, keys ni datos personales. El log solo lleva cifras.
 - Python 3.11 con uv. Gemini con el SDK de OpenAI y GOOGLE_API_KEY en .env.
