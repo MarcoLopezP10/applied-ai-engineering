@@ -2,7 +2,7 @@
 
 A terminal assistant that chats with you, decides on its own when to use local tools (read a file, check the time), streams its answers and remembers the conversation between sessions. Built with Gemini through the OpenAI SDK.
 
-<!-- Demo GIF: ../../docs/demo.gif (pending, shared with the root README) -->
+<p align="center"><img src="../../docs/demo.gif" alt="CLI AI Assistant demo: a normal question, read_file on README.md and a blocked read of ../../.env" width="800"></p>
 
 ## What it does
 
