@@ -73,9 +73,13 @@ Escríbeme en el chat un plan de 5–10 líneas: qué vas a construir, qué arch
 - Ejecuta de verdad todo lo que construyas: los tests y al menos una ejecución real del programa. Si hay `GOOGLE_API_KEY`, haz una prueba real contra Gemini; si no la hay, dímelo y deja la prueba real como pendiente para mí.
 - Si una librería ha cambiado respecto a lo que dice la guía (versión, API, nombres), consulta la documentación actual, usa lo que funciona hoy y apúntalo en las notas de estudio.
 - Commits pequeños y con sentido, en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`). Nada de un único commit gigante.
-- **README general (`README.md` de la raíz), en el mismo PR.** Lo mira un recruiter, así que en inglés y profesional:
-  - Tabla **Weekly progress**: la semana pasa a `Done`, con su tema y enlace a su código; la siguiente pasa a `Next`. La columna PR se rellena en el paso 4.
-  - Tabla **Projects**: si un proyecto empieza, avanza o termina, actualiza qué hace, el stack, el estado (`Done` / `In progress` / `Planned`, con lo que falte, p. ej. `Done · demo GIF pending`) y el enlace a su carpeta.
+- **README general (`README.md` de la raíz), en el mismo PR.** Lo mira un recruiter: en inglés, frases cortas, sin adjetivos de marketing ni emojis. Mantén su formato (cabecera centrada, At a glance, Projects, Roadmap, Weekly progress, Repository structure, About) y actualiza solo esto:
+  - **Badge de progreso** de la cabecera: `weeks-N%2F48`, con N = semanas completadas.
+  - **At a glance**: las 4 cifras, sacadas del repo y nunca inventadas: proyectos terminados (`Done` en Projects), tests de `projects/` (`uv run pytest` en cada proyecto, suma de los que pasan), semanas completadas (N/48) y PRs mergeados (`gh pr list --state merged --limit 200 | wc -l`, más el de esta semana, que se mergea en el paso 4; si al final no se mergea, corrígelo).
+  - **Weekly progress** (dentro del `<details>`): la semana pasa a `Done`, con su tema y enlace a su código; la siguiente pasa a `Next`. Cambia también el texto del `<summary>` (`N of 48 weeks completed`). La columna PR se rellena en el paso 4.
+  - **Projects**: proyectos numerados por orden cronológico. Si uno empieza, avanza o termina, actualiza qué problema resuelve, el stack, el estado (`Done` / `In progress` / `Planned`, con lo que falte, p. ej. `Done · demo GIF pending`) y el enlace a su carpeta. Un proyecto que pasa a `Done` sale de la tabla **Up next** y tiene su propia subsección, como el 01: una línea del problema, stack, ejemplo de uso, decisiones técnicas y lo que falló.
+  - **Roadmap** (diagrama Mermaid `gantt`): mueve el fin de la barra `done` y el hito `You are here - week N of 48` al final de la semana cerrada. Comprueba que el diagrama sigue renderizando (sin `:` ni `#` en los nombres de las tareas).
+  - Badges: como mucho 5 (CI, Python, licencia, último commit, progreso). Nada de widgets externos (stats cards, SVG animados, snake).
   - Nada privado (empresas, candidaturas, horas) ni enlaces a `estudio/`.
 
 Lo que NO haces:

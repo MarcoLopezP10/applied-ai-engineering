@@ -94,8 +94,8 @@ El plan original era solo para **AI Engineer**. Ahora apunto a cuatro puestos qu
 | — | PSO paralelo (hecho) | SWE · ML | Navidad | README con gráfico de benchmarks |
 | 01 | [CLI AI Assistant](../projects/01-cli-ai-assistant) | AI | S6–S7 | Streaming, 2 herramientas, tests, GIF de demo |
 | 02 | **DocuChat** (estrella) | AI · FDE · SWE | S9–S23 | URL pública, informe de evals, 5 usuarios reales, write-up y vídeo |
-| 03 | **Agente de soporte** (estrella) | AI · FDE | S24–S33 | Demo de punta a punta, tasa de éxito, coste por tarea, write-up y vídeo |
-| 04 | ML en producción | ML | S23 | Trabajo de MLOps del máster publicado: MLflow, API, Docker, monitorización |
+| 03 | ML en producción | ML | S23 | Trabajo de MLOps del máster publicado: MLflow, API, Docker, monitorización |
+| 04 | **Agente de soporte** (estrella) | AI · FDE | S24–S33 | Demo de punta a punta, tasa de éxito, coste por tarea, write-up y vídeo |
 
 DocuChat junta los antiguos "Docs Q&A Platform" y "DocuChat Pro". El agente es el antiguo "Production Support Bot". Con 4–5 h/semana, **dos proyectos profundos valen más que cuatro demos**.
 
@@ -391,7 +391,7 @@ Una hora a la semana que no se mueve. Rotación habitual:
 # FASE 3 · Term 2: DocuChat de demo a producto (S12–S23)
 ### 11 ene – 4 abr 2027 · 4–5 h/semana
 
-**Al terminar la fase:** DocuChat medido con evals, desplegado en AWS con CI/CD, frontend en React + TypeScript, usado por 5 compañeros y con write-up y vídeo. **AWS Cloud Practitioner** aprobado. El trabajo de MLOps del máster, publicado como proyecto 04.
+**Al terminar la fase:** DocuChat medido con evals, desplegado en AWS con CI/CD, frontend en React + TypeScript, usado por 5 compañeros y con write-up y vídeo. **AWS Cloud Practitioner** aprobado. El trabajo de MLOps del máster, publicado como proyecto 03.
 
 **Máster en paralelo:** ML I-II, MLOps, Python II, Big Data II (Spark) y Data Viz. Es el term más cargado: si una semana no da, se recorta el técnico, no algoritmos ni carrera.
 
@@ -668,7 +668,7 @@ Mide antes y después con el golden set. Si no mejora, también se documenta: sa
 **🛠️ Cómo hacerlo**
 
 1. **Vídeo de 2 minutos** (Loom o similar): problema (15 s), demo (60 s), métricas (30 s) y una decisión técnica (15 s).
-2. **Proyecto 04, ML en producción:** publica el trabajo de MLOps del máster en `projects/04-ml-en-produccion` (o enlázalo) con README: modelo, seguimiento en MLflow, API, Docker y monitorización. Solo con datos públicos y con permiso del profesor.
+2. **Proyecto 03, ML en producción:** publica el trabajo de MLOps del máster en `projects/03-ml-en-produccion` (o enlázalo) con README: modelo, seguimiento en MLflow, API, Docker y monitorización. Solo con datos públicos y con permiso del profesor.
 3. **CV:** un bullet de DocuChat con números (por ejemplo, "RAG system… hit@5 of X% on a 30-question eval, Y real users").
 4. **Capstone:** elige *corporate project* si es posible; es tu experiencia con cliente para FDE.
 
@@ -676,7 +676,7 @@ Mide antes y después con el golden set. Si no mejora, también se documenta: sa
 
 ✅ **Checklist**
 - [ ] Vídeo publicado y enlazado en el README
-- [ ] Proyecto 04 publicado
+- [ ] Proyecto 03 publicado
 - [ ] CV actualizado
 - [ ] Capstone elegido
 
@@ -749,7 +749,7 @@ Mide antes y después con el golden set. Si no mejora, también se documenta: sa
 
 **🛠️ Cómo hacerlo**
 
-1. `projects/03-support-agent/mock_crm/`: FastAPI con clientes, pedidos y tickets, con datos sintéticos generados con `Faker`.
+1. `projects/04-support-agent/mock_crm/`: FastAPI con clientes, pedidos y tickets, con datos sintéticos generados con `Faker`.
 2. Herramientas del agente con esquemas Pydantic: `buscar_cliente`, `ver_pedido`, `crear_ticket` y `actualizar_ticket`.
 3. Escribe 10 conversaciones de prueba (por ejemplo, "mi pedido no ha llegado") y comprueba qué hace el agente en cada una.
 
@@ -906,7 +906,7 @@ Mide antes y después con el golden set. Si no mejora, también se documenta: sa
 
 **🛠️ Cómo hacerlo**
 
-1. `projects/03-support-agent/WRITEUP.md` con la plantilla de proyectos y el diagrama del grafo.
+1. `projects/04-support-agent/WRITEUP.md` con la plantilla de proyectos y el diagrama del grafo.
 2. **Impacto:** estima minutos ahorrados por ticket y coste por ticket frente a un agente humano, con tus supuestos explícitos. Es la parte que menos te atrae del perfil FDE, así que conviene practicarla aquí.
 3. Vídeo de 2 minutos y pitch de 2 y de 10 minutos, ensayados en voz alta en inglés.
 
@@ -989,7 +989,7 @@ Cifras acumuladas y mínimas. Con 4–5 h/semana importa más la calidad de cada
 | S11 · 10 ene | DocuChat v0 con citas, 8 historias STAR, LinkedIn y GitHub | 14 | 3 | 3 |
 | S14 · 31 ene | Evals, Langfuse, experimento de troceado y modelos | 20 | 7 | 4 |
 | S18 · 28 feb | DocuChat en AWS con CI/CD | 28 | 11 | 6 |
-| S23 · 4 abr | Cloud Practitioner, 5 usuarios, vídeo, proyecto 04 | 34 | 15 | 8 |
+| S23 · 4 abr | Cloud Practitioner, 5 usuarios, vídeo, proyecto 03 | 34 | 15 | 8 |
 | S27 · 2 may | Agente con CRM, memoria y aprobación | 42 | 23 | 10 |
 | S32 · 6 jun | MCP, integraciones, guardrails, evals y despliegue | 46 | 33 | 13 |
 | S36 · 4 jul | Agente publicado, capstone, máster terminado | 50 | 37 | 15 |

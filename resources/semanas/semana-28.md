@@ -37,7 +37,7 @@ Tu agente ────┘          (herramienta buscar_en_documentos)
 ```bash
 git checkout main && git pull
 git checkout -b semana28-mcp
-cd projects/03-support-agent
+cd projects/04-support-agent
 uv add "mcp[cli]" langchain-mcp-adapters
 ```
 
@@ -260,12 +260,12 @@ git add -A && git commit -m "Support agent: herramientas MCP de DocuChat en el a
 claude mcp add docuchat \
   -e DOCUCHAT_URL=https://docuchat-marco.duckdns.org \
   -e DOCUCHAT_API_KEY=la-clave-de-soporte \
-  -- uv --directory ~/Projects/applied-ai-engineering/projects/03-support-agent run python mcp_docuchat/server.py
+  -- uv --directory ~/Projects/applied-ai-engineering/projects/04-support-agent run python mcp_docuchat/server.py
 ```
 
 Abre Claude Code y pregúntale: "Usa la herramienta de docuchat para decirme la política de garantía de TechStore". **Está bien si** llama a `buscar_en_documentos`.
 
-Añade al README del proyecto 03 una sección **MCP** con el diagrama de arriba y cómo registrarlo en un cliente. Es una buena frase para entrevistas: "el mismo servidor lo usan mi agente y Claude Code sin cambiar una línea".
+Añade al README del proyecto 04 una sección **MCP** con el diagrama de arriba y cómo registrarlo en un cliente. Es una buena frase para entrevistas: "el mismo servidor lo usan mi agente y Claude Code sin cambiar una línea".
 
 **Carrera, 1 h · 2 candidaturas.**
 

@@ -37,7 +37,7 @@ git checkout -b semana33-writeup-agente
 
 ### Martes 8 · 1 h · Cálculo de impacto
 
-Crea `projects/03-support-agent/docs/impacto.md` y rellénalo:
+Crea `projects/04-support-agent/docs/impacto.md` y rellénalo:
 
 ```markdown
 # Impacto estimado del agente de soporte en TechStore
@@ -82,7 +82,7 @@ Hazlo con una calculadora o con 5 líneas de Python. Fíjate en el resultado: au
 
 ### Jueves 10 · 1 h · Write-up de una página
 
-`projects/03-support-agent/WRITEUP.md`, en inglés, con la misma estructura que el de DocuChat más dos secciones propias de un agente:
+`projects/04-support-agent/WRITEUP.md`, en inglés, con la misma estructura que el de DocuChat más dos secciones propias de un agente:
 
 ```markdown
 # Support Agent for TechStore (fictional client)
@@ -112,7 +112,7 @@ Least privilege · data/instruction separation · injection detector → human r
 ## What went wrong / What I'd do next
 ```
 
-Enlázalo desde el README del proyecto 03 y desde el README principal, y marca el proyecto 03 como **Done**.
+Enlázalo desde el README del proyecto 04 y desde el README principal, y marca el proyecto 04 como **Done**.
 
 ---
 
@@ -148,7 +148,7 @@ Log semanal, PR y merge.
 
 ✅ **Checklist**
 - [ ] Impacto con supuestos, datos de tu eval y sensibilidad
-- [ ] WRITEUP.md de una página enlazado; proyecto 03 en Done
+- [ ] WRITEUP.md de una página enlazado; proyecto 04 en Done
 - [ ] Vídeo de 2 minutos publicado
 - [ ] Pitch de 2 minutos grabado y repetido hasta que sale fluido
 - [ ] 2 problemas de repaso y 1 candidatura

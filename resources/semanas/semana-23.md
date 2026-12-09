@@ -81,10 +81,10 @@ Recorre la cuadrícula. Cada vez que encuentres un "1" sin visitar, suma una isl
 
 > No sé exactamente qué modelo hiciste en MLOps; esta guía vale para cualquier modelo de scikit-learn. Antes de publicar: **permiso del profesor** y **solo datos públicos** (por ejemplo, de Kaggle o de UCI). Si los datos de clase no son públicos, reentrena el mismo pipeline con un dataset público parecido.
 
-**Paso 1 · Estructura (15 min).** Copia tu trabajo a `projects/04-ml-en-produccion/` con esta forma:
+**Paso 1 · Estructura (15 min).** Copia tu trabajo a `projects/03-ml-en-produccion/` con esta forma:
 
 ```
-04-ml-en-produccion/
+03-ml-en-produccion/
 ├── data/              # o un script que lo descarga (no subas datasets grandes)
 ├── train.py           # entrena y registra en MLflow
 ├── api/main.py        # sirve el modelo
@@ -179,15 +179,15 @@ Pruébala con `cd api && uv run uvicorn main:app --reload` y `/docs`.
 
 ### Domingo 4 · 15 min · Cierre del term 2
 
-1. **Checkpoint de fin de term 2:** compara con la tabla del roadmap (fin de S23: Cloud Practitioner, 5 usuarios, vídeo y proyecto 04; 34 problemas, 15 candidaturas y 8 contactos). Apúntalo en el log. Si vas por detrás, decide qué recortar del term 3: el alcance del agente, nunca candidaturas ni algoritmos.
-2. Actualiza el README principal: proyecto 02 en **Done**, proyecto 04 en **Done**.
+1. **Checkpoint de fin de term 2:** compara con la tabla del roadmap (fin de S23: Cloud Practitioner, 5 usuarios, vídeo y proyecto 03; 34 problemas, 15 candidaturas y 8 contactos). Apúntalo en el log. Si vas por detrás, decide qué recortar del term 3: el alcance del agente, nunca candidaturas ni algoritmos.
+2. Actualiza el README principal: proyecto 02 en **Done**, proyecto 03 en **Done**.
 3. PR y merge.
 
 ---
 
 ✅ **Checklist**
 - [ ] Vídeo de 2 minutos publicado y enlazado
-- [ ] Proyecto 04 con MLflow, API, Docker, drift y README
+- [ ] Proyecto 03 con MLflow, API, Docker, drift y README
 - [ ] Permiso del profesor y datos públicos
 - [ ] CV con DocuChat y la certificación
 - [ ] Capstone elegido

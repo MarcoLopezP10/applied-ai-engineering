@@ -39,7 +39,7 @@ Material de apoyo: roadmap técnico, semana 26.
 ```bash
 git checkout main && git pull
 git checkout -b semana27-memoria-aprobacion
-cd projects/03-support-agent
+cd projects/04-support-agent
 uv add langgraph-checkpoint-postgres "psycopg[binary,pool]"
 ```
 
@@ -47,7 +47,7 @@ uv add langgraph-checkpoint-postgres "psycopg[binary,pool]"
 
 ### Martes 27 · 1 h · Memoria de conversación
 
-**Paso 1 · Postgres para el agente (10 min).** `projects/03-support-agent/docker-compose.yml`:
+**Paso 1 · Postgres para el agente (10 min).** `projects/04-support-agent/docker-compose.yml`:
 
 ```yaml
 services:
@@ -270,7 +270,7 @@ git add -A && git commit -m "Support agent: memoria de cliente con notas en el C
 ### Domingo 2 · 15 min · Cierre y checkpoint de abril
 
 1. **Checkpoint:** fin de S27 en la tabla del roadmap: agente con CRM, memoria y aprobación; 42 problemas, 23 candidaturas y 10 contactos.
-2. Añade al README del proyecto 03 una sección **Memory & human approval** con 3 líneas.
+2. Añade al README del proyecto 04 una sección **Memory & human approval** con 3 líneas.
 3. Log semanal, PR y merge.
 
 ---
@@ -288,7 +288,7 @@ git add -A && git commit -m "Support agent: memoria de cliente con notas en el C
 
 | Problema | Solución |
 |---|---|
-| `connection refused` en el 5434 | Falta `docker compose up -d` en `projects/03-support-agent`. |
+| `connection refused` en el 5434 | Falta `docker compose up -d` en `projects/04-support-agent`. |
 | El agente no recuerda en el mismo hilo | Comprueba que pasas el mismo `thread_id` y que compilas el grafo con `checkpointer=`. |
 | `RuntimeError` al usar `interrupt` | `interrupt` solo funciona si el grafo tiene checkpointer. |
 | No aparece `__interrupt__` en el resultado | Versión antigua de LangGraph: actualízala (`uv add langgraph --upgrade`) o consulta `app.get_state(config).next`. |

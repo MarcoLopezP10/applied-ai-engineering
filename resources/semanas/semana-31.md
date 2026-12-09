@@ -37,7 +37,7 @@
 ```bash
 git checkout main && git pull
 git checkout -b semana31-evals-agente
-cd projects/03-support-agent
+cd projects/04-support-agent
 mkdir -p evals
 ```
 
@@ -212,7 +212,7 @@ uv run python evals/run_agent_eval.py
     CHAT_MODEL=gemini-flash-lite-latest uv run python evals/run_agent_eval.py
     ```
 
-2. Tabla en el README del proyecto 03, sección **Evaluation**:
+2. Tabla en el README del proyecto 04, sección **Evaluation**:
 
     ```markdown
     | Model | Success | Avg tool calls | p50 latency | Avg tokens | Est. cost/task | Worst category |
