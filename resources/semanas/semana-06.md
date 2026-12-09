@@ -21,7 +21,7 @@
 ```
 Tú: "¿qué hora es?"
    → modelo: tool_calls = [hora_actual()]          (no responde, pide)
-   → tu código ejecuta hora_actual() = "martes 1/12 18:03"
+   → tu código ejecuta hora_actual() = "2026-12-01 18:03 (Tuesday)"
    → mensaje role "tool" con ese resultado
    → modelo: "Son las 18:03 del martes."             (ahora sí responde)
 ```
@@ -121,7 +121,8 @@ from pathlib import Path
 
 
 def hora_actual() -> str:
-    return datetime.now().strftime("%A %d/%m/%Y %H:%M")
+    # ISO 8601 (año-mes-día): con "01/12/2026" el modelo puede leer 12 de enero (orden de EE. UU.)
+    return datetime.now().strftime("%Y-%m-%d %H:%M (%A)")
 
 
 def leer_archivo(ruta: str, max_caracteres: int = 8000) -> str:
@@ -311,7 +312,7 @@ if __name__ == "__main__":
     - Llamar a `completar(historial, tools=TOOLS)` y coger `mensaje = respuesta.choices[0].message`.
     - **Si `mensaje.tool_calls` está vacío:** el modelo ya ha respondido. Añade `{"role": "assistant", "content": mensaje.content}` al historial y devuelve el texto.
     - **Si tiene `tool_calls`:**
-        - Añade al historial el mensaje del asistente con sus llamadas: `{"role": "assistant", "content": mensaje.content, "tool_calls": [llamada.model_dump() for llamada in mensaje.tool_calls]}`.
+        - Añade al historial el mensaje del asistente con sus llamadas: `{"role": "assistant", "content": mensaje.content, "tool_calls": [llamada.model_dump(exclude_none=True) for llamada in mensaje.tool_calls]}`. Usa `model_dump()` y no copies solo `id`, `name` y `arguments`: Gemini añade a cada llamada un campo extra, `extra_content` (su `thought_signature`), que hay que devolverle tal cual (ver el recuadro "Gemini no es 100 % OpenAI" más abajo).
         - Para cada llamada: ejecuta `ejecutar(llamada.function.name, llamada.function.arguments)` y añade `{"role": "tool", "tool_call_id": llamada.id, "content": resultado}`.
         - Imprime en gris qué herramienta se usa, para verlo: `console.print(f"[dim]→ {llamada.function.name}({llamada.function.arguments})[/dim]")`.
 2. Si se acaban las vueltas, devolver un mensaje tipo "He necesitado demasiados pasos; reformula la pregunta".
@@ -332,7 +333,8 @@ def responder(historial: list[dict]) -> str:
         historial.append({
             "role": "assistant",
             "content": mensaje.content,
-            "tool_calls": [llamada.model_dump() for llamada in mensaje.tool_calls],
+            # model_dump conserva extra_content (el thought_signature de Gemini): sin él, 400
+            "tool_calls": [llamada.model_dump(exclude_none=True) for llamada in mensaje.tool_calls],
         })
         for llamada in mensaje.tool_calls:
             console.print(f"[dim]→ {llamada.function.name}({llamada.function.arguments})[/dim]")
@@ -370,7 +372,8 @@ def responder(historial: list[dict]) -> str:
     for _ in range(MAX_VUELTAS):
         stream = completar(historial, tools=TOOLS, stream=True)
         texto = ""
-        llamadas: dict[int, dict] = {}  # posición → {"id", "name", "arguments"}
+        llamadas: dict = {}  # clave → {"id", "name", "arguments", "extra"}
+        ultima_clave = 0
         console.print("[bold blue]Asistente:[/bold blue] ", end="")
         for chunk in stream:
             if not chunk.choices:
@@ -380,7 +383,17 @@ def responder(historial: list[dict]) -> str:
                 texto += delta.content
                 console.print(delta.content, end="")
             for parcial in delta.tool_calls or []:  # un trozo de una llamada: se acumula
-                actual = llamadas.setdefault(parcial.index or 0, {"id": "", "name": "", "arguments": ""})
+                # OpenAI numera los trozos con index; Gemini manda index=None y una llamada
+                # entera por trozo, así que entonces agrupamos por id
+                if parcial.index is not None:
+                    clave = parcial.index
+                else:
+                    clave = parcial.id or ultima_clave
+                ultima_clave = clave
+                actual = llamadas.setdefault(clave, {"id": "", "name": "", "arguments": "", "extra": None})
+                extra = (parcial.model_extra or {}).get("extra_content")
+                if extra:  # el thought_signature de Gemini: hay que devolverlo tal cual
+                    actual["extra"] = extra
                 if parcial.id:
                     actual["id"] = parcial.id
                 if parcial.function and parcial.function.name:
@@ -396,7 +409,8 @@ def responder(historial: list[dict]) -> str:
             "content": texto or None,
             "tool_calls": [
                 {"id": c["id"], "type": "function",
-                 "function": {"name": c["name"], "arguments": c["arguments"]}}
+                 "function": {"name": c["name"], "arguments": c["arguments"]},
+                 **({"extra_content": c["extra"]} if c["extra"] else {})}
                 for c in llamadas.values()
             ],
         })
@@ -409,7 +423,13 @@ def responder(historial: list[dict]) -> str:
 
 Como `responder` ya imprime la respuesta, en `chat()` cambia la línea `console.print(f"[bold blue]Asistente:[/bold blue] {respuesta}\n")` por `console.print()`.
 
-> Si Gemini da error al combinar streaming y herramientas, vuelve a tu versión del jueves y anótalo en el README como limitación conocida. Saber decir "esto no funcionaba con este proveedor y lo resolví así" también cuenta en una entrevista.
+> **Gemini no es 100 % OpenAI.** Usas el SDK de OpenAI, pero hay tres diferencias que rompen el tool calling si no las tienes en cuenta (las encontramos en la prueba real de esta semana):
+>
+> 1. **`thought_signature`.** Gemini añade a cada tool call un campo no estándar, `extra_content.google.thought_signature`. Si no se lo devuelves en el siguiente mensaje, responde **400: "Function call is missing a thought_signature"**. Sin streaming, `model_dump()` lo conserva; en streaming hay que recogerlo de `parcial.model_extra` (en paralelo, solo lo trae la primera llamada).
+> 2. **`index=None` en streaming.** OpenAI numera los trozos de cada llamada con `index`; Gemini manda `index=None` y una llamada completa por trozo. Con `parcial.index or 0`, dos llamadas en paralelo se mezclan en una (`leer_archivohora_actual`). Por eso el código agrupa por `id` cuando no hay `index`.
+> 3. **Fechas ambiguas.** El resultado de una herramienta es un prompt más: con `09/12/2026` el modelo respondió "12 de septiembre". Devuelve fechas en ISO 8601.
+>
+> Pruébalo con una pregunta que pida dos herramientas a la vez: "Dime la hora y lee README.md". Saber contar "esto fallaba con este proveedor, lo diagnostiqué así y lo cubrí con un test" cuenta mucho en una entrevista.
 
 Repite las 3 preguntas del jueves y haz commit: `git add -A && git commit -m "CLI: respuestas en streaming"`.
 

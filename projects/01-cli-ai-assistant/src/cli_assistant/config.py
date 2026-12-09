@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import find_dotenv
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     history_path: Path = Path.home() / ".cli_assistant" / "history.json"
     # How many messages (besides the system prompt) are kept and sent to the model
     max_history_messages: int = Field(default=40, ge=2)
+
+    @field_validator("google_api_key")
+    @classmethod
+    def key_is_not_blank(cls, value: SecretStr) -> SecretStr:
+        """`GOOGLE_API_KEY=` (copied from .env.example and not filled in) must fail here,
+        with our clear message, not later inside the OpenAI SDK."""
+        if not value.get_secret_value().strip():
+            raise ValueError("GOOGLE_API_KEY is empty")
+        return value
 
 
 @lru_cache

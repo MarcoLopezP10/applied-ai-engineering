@@ -73,6 +73,10 @@ Escríbeme en el chat un plan de 5–10 líneas: qué vas a construir, qué arch
 - Ejecuta de verdad todo lo que construyas: los tests y al menos una ejecución real del programa. Si hay `GOOGLE_API_KEY`, haz una prueba real contra Gemini; si no la hay, dímelo y deja la prueba real como pendiente para mí.
 - Si una librería ha cambiado respecto a lo que dice la guía (versión, API, nombres), consulta la documentación actual, usa lo que funciona hoy y apúntalo en las notas de estudio.
 - Commits pequeños y con sentido, en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`). Nada de un único commit gigante.
+- **README general (`README.md` de la raíz), en el mismo PR.** Lo mira un recruiter, así que en inglés y profesional:
+  - Tabla **Weekly progress**: la semana pasa a `Done`, con su tema y enlace a su código; la siguiente pasa a `Next`. La columna PR se rellena en el paso 4.
+  - Tabla **Projects**: si un proyecto empieza, avanza o termina, actualiza qué hace, el stack, el estado (`Done` / `In progress` / `Planned`, con lo que falte, p. ej. `Done · demo GIF pending`) y el enlace a su carpeta.
+  - Nada privado (empresas, candidaturas, horas) ni enlaces a `estudio/`.
 
 Lo que NO haces:
 - Los problemas de algoritmos (NeetCode) de la semana: esos los hago yo, si no no sirven de nada.
@@ -85,6 +89,7 @@ Lo que NO haces:
 
 1. `git push -u origin semanaN-tema`
 2. Abre un PR con `gh pr create`: título `Week NN: <tema>`, y en la descripción qué se ha hecho, cómo probarlo y la lista de comprobaciones de la guía marcadas.
+   Con el número del PR ya creado, añade su enlace en la columna PR de la tabla **Weekly progress** del README general, commit `docs: link week NN PR in README` y push (antes del merge).
 3. Si hay GitHub Actions, espera a que terminen (`gh run watch`). Si fallan, arréglalo y vuelve a pushear.
 4. Si MERGE_AUTOMATICO es "sí" y el CI está en verde (o no hay CI): `gh pr merge --merge --delete-branch` y vuelve a `main` actualizado. Si es "no", deja el PR abierto y pásame el enlace.
 

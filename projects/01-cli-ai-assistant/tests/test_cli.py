@@ -32,6 +32,14 @@ def test_missing_key_gives_a_clear_error(tmp_path: Path, monkeypatch: pytest.Mon
     assert "GOOGLE_API_KEY" in result.output
 
 
+def test_blank_key_gives_the_same_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    result = runner.invoke(main.app, ["chat"], input="hi\n")
+    assert result.exit_code == 1
+    assert "GOOGLE_API_KEY" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_conversation_persists_between_sessions(
     isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
