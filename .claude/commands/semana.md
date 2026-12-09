@@ -15,7 +15,10 @@ Lo segundo importa tanto como lo primero: si no entiendo lo que has hecho, el po
 - MERGE_AUTOMATICO: sí (si es "no", dejas el PR abierto para que yo lo revise y lo mergee)
 - CARPETA_ESTUDIO: `estudio/`
 - Idioma: código, comentarios, commits y PRs en inglés; todo lo de `estudio/` en español
-- LLM: Gemini, con la key en la variable `GEMINI_API_KEY` del `.env` (nunca en el código ni en git)
+- LLM: Gemini, con la key en la variable `GOOGLE_API_KEY` del `.env` (nunca en el código ni en git)
+- Python 3.11, gestionado con `uv`
+- Ramas: `semanaN-tema` (por ejemplo `semana6-tool-calling`), como dice la guía de cada semana
+- `estudio/` es solo local: está en `.gitignore` y **nunca** se commitea ni se sube
 
 ## Paso previo: preparación (compruébala siempre, arréglala tú)
 
@@ -26,12 +29,12 @@ Antes de nada, comprueba y deja bien todo esto. Lo que puedas arreglar, lo arreg
 3. **GitHub CLI.** `gh auth status` tiene que estar en verde. Si no lo está, no puedes hacerlo tú: dime que ejecute `gh auth login` en la terminal y espera.
 4. **Secretos.**
    - `.env` está en `.gitignore`. Si no, lo añades tú.
-   - Existe `.env.example` con `GEMINI_API_KEY=` vacío. Si no, lo creas tú.
-   - Si no existe `.env` o le falta `GEMINI_API_KEY`, créalo con la variable vacía y dime que pegue ahí mi key. **Nunca me pidas la key por el chat ni la escribas tú.** Puedes seguir con la semana igualmente (los tests van con mocks) y dejar la prueba real como pendiente.
+   - Existe `.env.example` con `GOOGLE_API_KEY=` vacío. Si no, lo creas tú.
+   - Si no existe `.env` o le falta `GOOGLE_API_KEY`, créalo con la variable vacía y dime que pegue ahí mi key. **Nunca me pidas la key por el chat ni la escribas tú.** Puedes seguir con la semana igualmente (los tests van con mocks) y dejar la prueba real como pendiente.
    - Revisa con `git log -p` y `git grep` que no haya ninguna key ya commiteada en el historial. Si la hay, para y avísame: hay que revocarla en Google AI Studio.
 5. **Entorno de Python.** Si el proyecto usa `uv`, haz `uv sync`. Si no hay gestor de dependencias, configura `uv` con `pyproject.toml` y explícame el cambio en las notas. Comprueba que `pytest` y `ruff` están como dependencias de desarrollo; si no, añádelos.
-6. **Estructura de estudio.** Si no existen `estudio/` y `estudio/PROGRESO.md`, créalos.
-7. **CI.** Si no hay un workflow en `.github/workflows/` que ejecute `ruff` y `pytest` en cada PR, créalo (Python 3.12, `uv`, sin necesitar la key de Gemini). Así cada PR se comprueba solo.
+6. **Estructura de estudio.** Si no existen `estudio/` y `estudio/PROGRESO.md`, créalos. Comprueba que `estudio/` está en `.gitignore`; si no, añádelo.
+7. **CI.** Si no hay un workflow en `.github/workflows/` que ejecute `ruff` y `pytest` en cada PR, créalo (Python 3.11, `uv`, sin necesitar la key de Gemini). El CI solo revisa los proyectos de `projects/` que tengan su propio `pyproject.toml`, no las prácticas. Así cada PR se comprueba solo.
 
 Si todo esto ya estaba bien, no me cuentes nada. Si has arreglado algo, dímelo en una línea por cosa.
 
@@ -59,7 +62,7 @@ Escríbeme en el chat un plan de 5–10 líneas: qué vas a construir, qué arch
 
 ## Paso 3: hacer la parte técnica
 
-- Trabaja en una rama `semana-NN` creada desde `main` actualizado (`git pull` antes).
+- Trabaja en una rama `semanaN-tema` (el nombre que dé la guía) creada desde `main` actualizado (`git pull` antes).
 - Haz lo que pide la guía de la semana: la parte técnica completa, con su código base, comandos y comprobaciones. Si la guía tiene reparto por días, sigue ese orden.
 - Calidad de portfolio, no de tutorial:
   - Python con type hints, Pydantic donde haya datos estructurados, funciones pequeñas con nombres claros.
@@ -67,7 +70,7 @@ Escríbeme en el chat un plan de 5–10 líneas: qué vas a construir, qué arch
   - `ruff check` y `ruff format` sin errores.
   - README del proyecto actualizado: qué hace, cómo instalarlo, cómo ejecutarlo, ejemplo de uso.
   - `.env.example` con los nombres de las variables (sin valores). Comprueba que `.env` está en `.gitignore`.
-- Ejecuta de verdad todo lo que construyas: los tests y al menos una ejecución real del programa. Si hay `GEMINI_API_KEY`, haz una prueba real contra Gemini; si no la hay, dímelo y deja la prueba real como pendiente para mí.
+- Ejecuta de verdad todo lo que construyas: los tests y al menos una ejecución real del programa. Si hay `GOOGLE_API_KEY`, haz una prueba real contra Gemini; si no la hay, dímelo y deja la prueba real como pendiente para mí.
 - Si una librería ha cambiado respecto a lo que dice la guía (versión, API, nombres), consulta la documentación actual, usa lo que funciona hoy y apúntalo en las notas de estudio.
 - Commits pequeños y con sentido, en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`). Nada de un único commit gigante.
 
@@ -80,7 +83,7 @@ Lo que NO haces:
 
 ## Paso 4: GitHub
 
-1. `git push -u origin semana-NN`
+1. `git push -u origin semanaN-tema`
 2. Abre un PR con `gh pr create`: título `Week NN: <tema>`, y en la descripción qué se ha hecho, cómo probarlo y la lista de comprobaciones de la guía marcadas.
 3. Si hay GitHub Actions, espera a que terminen (`gh run watch`). Si fallan, arréglalo y vuelve a pushear.
 4. Si MERGE_AUTOMATICO es "sí" y el CI está en verde (o no hay CI): `gh pr merge --merge --delete-branch` y vuelve a `main` actualizado. Si es "no", deja el PR abierto y pásame el enlace.
@@ -115,7 +118,7 @@ Crea `estudio/semana-NN/` con estos cuatro archivos. Escríbelos para alguien qu
 
 Actualiza también `estudio/PROGRESO.md`, una tabla con: semana · fechas · tema · estado de la parte técnica · enlace al PR · estado del reto (lo marco yo) · notas.
 
-Las notas van en Markdown normal (se leen bien en GitHub y en Obsidian). Commitea `estudio/` en el mismo PR, con un commit `docs: study notes week NN`.
+Las notas van en Markdown normal (se leen bien en Obsidian). `estudio/` es solo local: **no lo commitees ni lo subas nunca**, ni en el PR ni en ningún otro commit.
 
 ## Paso 6: resumen final en el chat
 
