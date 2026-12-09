@@ -1,76 +1,131 @@
+<div align="center">
+
 # Applied AI Engineering
 
-**Building, testing and shipping AI systems: LLM applications, RAG, agents and ML in production.**
+**A 48-week public build log toward Applied AI Engineer: LLM apps, RAG and agents, each week shipped as tested code through a pull request.**
 
 [![CI](https://github.com/MarcoLopezP10/applied-ai-engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcoLopezP10/applied-ai-engineering/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
-![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?logo=pytest&logoColor=white)
-![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini_API-8E75B2?logo=googlegemini&logoColor=white)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/release/python-3110/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/MarcoLopezP10/applied-ai-engineering)](https://github.com/MarcoLopezP10/applied-ai-engineering/commits/main)
+[![Progress](https://img.shields.io/badge/weeks-7%2F48-2ea44f)](#weekly-progress)
 
-My path to **Applied AI Engineer**, from November 2026 to September 2027. I'm Marco López Prieto, a Computer Engineering graduate and MSc student in Business Analytics & Data Science in Madrid. Every week ends with working, tested code merged through a pull request, and every project documents its decisions, metrics and what failed.
+[Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
 
----
+</div>
+
+<!-- Demo: when docs/demo.gif exists, replace the "Demo GIF coming soon" line with:
+<p align="center"><img src="docs/demo.gif" alt="CLI AI Assistant answering a question and reading a file" width="720"></p>
+-->
+<p align="center"><em>Demo GIF coming soon</em></p>
+
+## At a glance
+
+| **1** | **44** | **7 / 48** | **10** |
+|:---:|:---:|:---:|:---:|
+| project shipped | offline tests in CI | weeks completed | merged pull requests |
 
 ## Projects
 
-| # | Project | What it does | Stack | Status |
-|:---:|---|---|---|:---:|
-| 01 | [**CLI AI Assistant**](projects/01-cli-ai-assistant) | Terminal assistant that decides when to use local tools (sandboxed file reading, current time), streams answers and remembers the conversation. 44 offline tests in CI. | Python, OpenAI SDK + Gemini, Typer, Rich, pydantic-settings, pytest, GitHub Actions | Done · demo GIF pending |
-| 02 | **DocuChat** | Chat over your PDFs with cited answers, evaluated and observed, deployed on AWS with a web frontend | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | Planned · Dec 2026 – Mar 2027 |
-| 03 | **Support Agent** | Customer-support agent over a mock CRM, with memory, human approval and guardrails | LangGraph, MCP, webhooks and queues, agent evals | Planned · Apr – Jun 2027 |
-| 04 | **ML in Production** | A model tracked, served behind an API and monitored for drift | MLflow, FastAPI, Docker | Planned · Mar – Apr 2027 |
+### 01 · [CLI AI Assistant](projects/01-cli-ai-assistant) · Done · demo GIF pending
 
-Each project README covers the problem, architecture, decisions and trade-offs, metrics (quality, cost, latency), what failed and how to run it.
+A terminal assistant that decides on its own when to call local tools, streams its answers and keeps the conversation between sessions.
 
----
+**Stack:** Python 3.11 · Gemini (via OpenAI-compatible API) · Typer · Rich · pydantic-settings · pytest · GitHub Actions
 
-## Weekly progress
+```
+You: Summarize practice/semana2/miniCRUD_API.py in 3 points
+→ read_file({"path":"practice/semana2/miniCRUD_API.py"})
+1. Data model: a Pydantic `Task` with id, title, description and completed...
 
-| Week | Topic | Status | PR |
-|:---:|---|:---:|:---:|
-| 1 | Asynchronous Python (`asyncio`) and data validation with Pydantic · [code](practice/semana1) | Done | — |
-| 2 | REST API design with FastAPI: a full CRUD API · [code](practice/semana2) | Done | — |
-| 3 | Git branching and testing with pytest · [code](practice/semana3) | Done | — |
-| 4 | LLM fundamentals: system prompts and a CLI chatbot with model fallback · [code](practice/semana4) | Done | [#1](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/1) |
-| 5 | Prompt engineering and structured outputs: a code analyzer validated with Pydantic, with retry · [code](practice/semana5) | Done | [#5](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/5), [#6](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/6) |
-| 6 | Tool calling and streaming: CLI AI Assistant (1/2) | Done | [#8](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/8) |
-| 7 | CLI AI Assistant (2/2): persistent history, validated config, latency metrics | Done | [#9](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/9) |
-| 8 | Exam week: minimum mode, review and consolidation | Next | — |
-| 9–11 | Docker, pgvector and embeddings: DocuChat v0 | Planned | — |
+You: Read ../../.env
+→ read_file({"path":"../../.env"})
+I'm not allowed to read files outside the current directory.
+```
 
-Weeks 1–3 were committed directly to `main`; from week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice (NeetCode 150) is tracked in [`practice/algoritmos`](practice/algoritmos/README.md).
+**Technical decisions**
 
----
+- The tool calling loop has no UI code. It is tested with a scripted fake model: 44 tests, no key, no network.
+- `read_file` resolves the path and refuses anything outside the working directory. The model can only pass `path`, so it cannot move the sandbox.
+- Tool errors go back to the model as text, with a limit of 3 tool rounds per question.
+- Falls back to the next model on 429, 503 or timeouts. Config is validated at startup and the key is a `SecretStr`.
+- History is trimmed on a user message, so a tool call never loses its result, and saved atomically.
+
+**Three bugs that only showed up against the real Gemini API**
+
+| Bug | What happened | Fix |
+|---|---|---|
+| `thought_signature` | Every tool round failed with `400: Function call is missing a thought_signature` | Keep Gemini's `extra_content` field and send it back with each tool call |
+| `index=None` in parallel tool calls | In streaming, two parallel calls merged into one (`read_filecurrent_time`) | Group stream pieces by `id` when `index` is missing |
+| Ambiguous date | The model read `09/12/2026` as September 12 | `current_time` returns ISO dates: `2026-12-09 18:03 (Wednesday)` |
+
+Median latency: 1.5 s without tools, about 3 s with one tool round. Setup, metrics and trade-offs are in the [project README](projects/01-cli-ai-assistant#run-it).
+
+### Up next
+
+| # | Project | Problem it solves | Stack | Status | Link |
+|:---:|---|---|---|---|:---:|
+| 02 | **DocuChat** | Answers questions about your PDFs and cites the page | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | Planned · Dec 2026 – Mar 2027 | — |
+| 03 | **ML in Production** | Takes a trained model to a tracked, served and monitored service | MLflow, FastAPI, Docker | Planned · Mar – Apr 2027 | — |
+| 04 | **Support Agent** | Handles support tickets over a mock CRM and asks a human before risky actions | LangGraph, MCP, webhooks and queues, agent evals | Planned · Apr – Jun 2027 | — |
 
 ## Roadmap
 
-| Phase | Weeks | Period | Outcome |
-|---|:---:|---|---|
-| **1. Foundations** | 1–8 | Oct – Dec 2026 | Async Python, FastAPI, testing, LLMs, prompting, tool calling · **CLI AI Assistant** |
-| **2. Winter sprint** | 9–11 | Dec 2026 – Jan 2027 | Docker, pgvector, embeddings · **DocuChat v0** |
-| **3. RAG to production** | 12–23 | Jan – Apr 2027 | Evals, observability, AWS, CI/CD, React + TypeScript · **DocuChat** with real users · **ML in Production** |
-| **4. Agents** | 24–36 | Apr – Jul 2027 | LangGraph, memory, MCP, integrations, guardrails, agent evals · **Support Agent** |
-| **5. Polish** | 37–48 | Jul – Sep 2027 | System design and project polish |
+```mermaid
+gantt
+    title Applied AI Engineering, Oct 2026 - Sep 2027
+    dateFormat YYYY-MM-DD
+    axisFormat %b %Y
+    tickInterval 1month
+    section 1 Foundations
+    Weeks 1-7 CLI AI Assistant     :done, p1, 2026-10-05, 2026-12-14
+    You are here - week 7 of 48    :milestone, now, 2026-12-13, 0d
+    Week 8 exams                   :p1b, 2026-12-14, 2026-12-21
+    section 2 Winter sprint
+    Weeks 9-11 DocuChat v0         :p2, 2026-12-21, 2027-01-11
+    section 3 RAG to production
+    Weeks 12-23 DocuChat and ML    :p3, 2027-01-11, 2027-04-05
+    section 4 Agents
+    Weeks 24-36 Support Agent      :p4, 2027-04-05, 2027-07-05
+    section 5 Polish
+    Weeks 37-48 System design      :p5, 2027-07-05, 2027-09-27
+```
 
-The week-by-week plan, with what to build and how, is in [`resources/applied-ai-engineering-roadmap.md`](resources/applied-ai-engineering-roadmap.md) (in Spanish).
+The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](resources/applied-ai-engineering-roadmap.md) (in Spanish).
 
----
+## Weekly progress
+
+<details>
+<summary>7 of 48 weeks completed. Click to see each week.</summary>
+
+| Week | Topic | Status | PR |
+|:---:|---|:---:|:---:|
+| 1 | Async Python (`asyncio`) and data validation with Pydantic · [code](practice/semana1) | Done | — |
+| 2 | REST API with FastAPI: a full CRUD · [code](practice/semana2) | Done | — |
+| 3 | Git branching and testing with pytest · [code](practice/semana3) | Done | — |
+| 4 | LLM fundamentals: system prompts and a CLI chatbot with model fallback · [code](practice/semana4) | Done | [#1](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/1) |
+| 5 | Prompt engineering and structured outputs validated with Pydantic · [code](practice/semana5) | Done | [#5](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/5), [#6](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/6) |
+| 6 | Tool calling and streaming: CLI AI Assistant (1/2) | Done | [#8](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/8) |
+| 7 | CLI AI Assistant (2/2): persistent history, validated config, latency metrics | Done | [#9](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/9) |
+| 8 | Exam week: review and consolidation | Next | — |
+| 9–11 | Docker, pgvector and embeddings: DocuChat v0 | Planned | — |
+
+Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
+
+</details>
 
 ## Repository structure
 
 ```
-applied-ai-engineering/
-├── projects/    Portfolio projects, each with its own uv environment, tests and README
-├── practice/    Weekly exercises (see practice/README.md) and algorithm practice
-├── resources/   Week-by-week plan and weekly guides (in Spanish)
-└── .github/     CI: ruff and pytest on every project, on every pull request
+projects/    Portfolio projects, each with its own uv environment, tests and README
+practice/    Weekly exercises and algorithm practice
+resources/   Week-by-week plan and guides (in Spanish)
+.github/     CI: ruff and pytest on every project, on every pull request
 ```
 
----
+## About
 
-## Contact
+Computer Engineering graduate, now doing an MSc in Business Analytics & Data Science at IE in Madrid.
+Looking for AI Engineer roles from September 2027. [LinkedIn](https://www.linkedin.com/in/marco-lopez-prieto-320810384/) · [GitHub](https://github.com/MarcoLopezP10)
 
-GitHub: [@MarcoLopezP10](https://github.com/MarcoLopezP10). Feedback on the code is always welcome.
+Code under the [MIT License](LICENSE).

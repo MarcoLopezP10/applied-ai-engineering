@@ -2,7 +2,7 @@
 
 A terminal assistant that chats with you, decides on its own when to use local tools (read a file, check the time), streams its answers and remembers the conversation between sessions. Built with Gemini through the OpenAI SDK.
 
-<!-- Demo GIF: docs/demo.gif (pending) -->
+<!-- Demo GIF: ../../docs/demo.gif (pending, shared with the root README) -->
 
 ## What it does
 
