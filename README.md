@@ -10,24 +10,42 @@
 [![Last commit](https://img.shields.io/github/last-commit/MarcoLopezP10/applied-ai-engineering)](https://github.com/MarcoLopezP10/applied-ai-engineering/commits/main)
 [![Progress](https://img.shields.io/badge/weeks-7%2F48-2ea44f)](#weekly-progress)
 
-[Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
+[Quick start](#quick-start) · [Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
 
 </div>
 
-<!-- Demo: when docs/demo.gif exists, replace the "Demo GIF coming soon" line with:
-<p align="center"><img src="docs/demo.gif" alt="CLI AI Assistant answering a question and reading a file" width="720"></p>
--->
-<p align="center"><em>Demo GIF coming soon</em></p>
+<p align="center">
+  <img src="docs/demo.gif" alt="CLI AI Assistant: a normal question, a summary of README.md through the read_file tool, and a blocked attempt to read ../../.env" width="800">
+</p>
 
 ## At a glance
 
-| **1** | **44** | **7 / 48** | **10** |
+| **1** | **44** | **7 / 48** | **11** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.11 for you) and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+
+```bash
+git clone https://github.com/MarcoLopezP10/applied-ai-engineering.git
+cd applied-ai-engineering
+cp .env.example .env   # then paste your key after GOOGLE_API_KEY=
+uv run --project projects/01-cli-ai-assistant assistant chat
+```
+
+Try "What time is it?" or "Summarize README.md". Type `exit` to quit. The tests need no key:
+
+```bash
+uv run --project projects/01-cli-ai-assistant pytest projects/01-cli-ai-assistant
+```
+
+The demo above is recorded with [VHS](https://github.com/charmbracelet/vhs) against the real Gemini API. [`docs/trim_waits.sh`](docs/trim_waits.sh) then shortens the waits for the API. To regenerate it: `vhs docs/demo.tape && docs/trim_waits.sh docs/demo.gif`.
+
 ## Projects
 
-### 01 · [CLI AI Assistant](projects/01-cli-ai-assistant) · Done · demo GIF pending
+### 01 · [CLI AI Assistant](projects/01-cli-ai-assistant) · Done
 
 A terminal assistant that decides on its own when to call local tools, streams its answers and keeps the conversation between sessions.
 
