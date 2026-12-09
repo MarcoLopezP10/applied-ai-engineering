@@ -10,7 +10,7 @@ A terminal assistant that chats with you, decides on its own when to use local t
 - **Streaming** answers, or whole answers with `--no-stream`.
 - **Persistent history** in `~/.cli_assistant/history.json`; `--reset` starts over. The context is trimmed to the last 40 messages.
 - **Model fallback** when one is overloaded (503), rate-limited (429) or times out.
-- **Validated configuration:** without `GOOGLE_API_KEY` it stops at startup with a clear message.
+- **Validated configuration:** without `GOOGLE_API_KEY` (or with an empty one) it stops at startup with a clear message.
 
 ```
 $ uv run --project projects/01-cli-ai-assistant assistant chat
@@ -50,7 +50,7 @@ The model never runs anything. It replies with a request ("call `read_file` with
 | `src/cli_assistant/agent.py` | The tool calling loop and stream reassembly, with no UI code |
 | `src/cli_assistant/history.py` | Load/save (atomic)/clear the conversation and trim it safely |
 | `src/cli_assistant/main.py` | Typer CLI and Rich output |
-| `tests/` | 41 tests with a fake LLM: no key, no network, no cost |
+| `tests/` | 44 tests with a fake LLM: no key, no network, no cost |
 
 ## Decisions and trade-offs
 
@@ -87,19 +87,36 @@ Each tool round costs one extra model call, which roughly doubles the latency. T
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/) and a `GOOGLE_API_KEY` in the `.env` at the repo root (see `.env.example`). From the repo root, so the assistant can read the repo files:
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.11 for you) and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+
+1. Clone the repo and create your `.env` at the repo root:
+
+    ```bash
+    git clone https://github.com/MarcoLopezP10/applied-ai-engineering.git
+    cd applied-ai-engineering
+    cp .env.example .env
+    ```
+
+2. Open `.env` and paste your key after `GOOGLE_API_KEY=`. Without it, the assistant stops at startup and tells you so.
+
+3. Start the assistant from the repo root, so it can read the repo files (the first run installs the dependencies):
+
+    ```bash
+    uv run --project projects/01-cli-ai-assistant assistant chat              # streaming, resumes the conversation
+    uv run --project projects/01-cli-ai-assistant assistant chat --reset      # new conversation
+    uv run --project projects/01-cli-ai-assistant assistant chat --no-stream  # whole answers
+    ```
+
+    Try "What time is it?", "Summarize README.md in 3 points" or "Read ../.env" (it refuses). Type `exit` to quit.
+
+Optional settings, as environment variables or in `.env`: `MODELS='["gemini-flash-lite-latest"]'`, `MAX_HISTORY_MESSAGES=20`, `HISTORY_PATH=/path/to/history.json`.
+
+### Tests and linting
+
+No API key needed: the tests replace the model with a fake one.
 
 ```bash
-uv run --project projects/01-cli-ai-assistant assistant chat              # streaming, resumes the conversation
-uv run --project projects/01-cli-ai-assistant assistant chat --reset      # new conversation
-uv run --project projects/01-cli-ai-assistant assistant chat --no-stream  # whole answers
-```
-
-Optional settings (environment variables or `.env`): `MODELS='["gemini-flash-lite-latest"]'`, `MAX_HISTORY_MESSAGES=20`, `HISTORY_PATH=/path/to/history.json`.
-
-Tests and linting, from this folder:
-
-```bash
+cd projects/01-cli-ai-assistant
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
