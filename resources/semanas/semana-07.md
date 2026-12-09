@@ -247,8 +247,10 @@ def chunk_texto(texto: str):
     return NS(choices=[NS(delta=NS(content=texto, tool_calls=None))])
 
 
-def chunk_llamada(id: str, nombre: str, argumentos: str, index: int = 0):
-    llamada = NS(index=index, id=id, function=NS(name=nombre, arguments=argumentos))
+def chunk_llamada(id: str, nombre: str, argumentos: str, index: int | None = 0, firma: str | None = None):
+    """index=None y firma imitan a Gemini: no numera los trozos y añade un thought_signature."""
+    extra = {"extra_content": {"google": {"thought_signature": firma}}} if firma else {}
+    llamada = NS(index=index, id=id, function=NS(name=nombre, arguments=argumentos), model_extra=extra)
     return NS(choices=[NS(delta=NS(content=None, tool_calls=[llamada]))])
 ~~~
 
@@ -320,13 +322,32 @@ def test_para_tras_max_vueltas(monkeypatch):
 ~~~
 </details>
 
+**Paso 4 · El caso Gemini (10 min).** Este test cubre los dos fallos de Gemini de la semana 6 (ver el recuadro "Gemini no es 100 % OpenAI" en la guía de la semana 6): dos llamadas en paralelo con `index=None` no se mezclan, y el `thought_signature` vuelve al modelo. Añádelo a `tests/test_responder.py`:
+
+~~~python
+def test_gemini_llamadas_paralelas_sin_index_y_con_firma(monkeypatch):
+    respuestas = iter([
+        [chunk_llamada("c1", "hora_actual", "{}", index=None, firma="abc"),
+         chunk_llamada("c2", "leer_archivo", '{"ruta": "x.md"}', index=None)],
+        [chunk_texto("Hecho")],
+    ])
+    monkeypatch.setattr(main, "completar", lambda *a, **k: iter(next(respuestas)))
+    historial = [{"role": "user", "content": "hora y lee x.md"}]
+    assert main.responder(historial) == "Hecho"
+    llamadas = historial[1]["tool_calls"]
+    assert [c["function"]["name"] for c in llamadas] == ["hora_actual", "leer_archivo"]
+    assert llamadas[0]["extra_content"] == {"google": {"thought_signature": "abc"}}
+~~~
+
+Si falla con un único nombre `hora_actualleer_archivo`, tu `responder` agrupa por `index or 0`: copia la versión de streaming corregida de la semana 6.
+
 **Ejecuta:**
 
 ```bash
 uv run pytest -v
 ```
 
-**Está bien si** salen 7 tests en verde. Si ves "PASSED" sin haber tocado Internet, ese es el objetivo.
+**Está bien si** salen 8 tests en verde. Si ves "PASSED" sin haber tocado Internet, ese es el objetivo.
 
 ```bash
 git add -A && git commit -m "CLI: tests de herramientas y del bucle con el LLM simulado"
@@ -396,7 +417,7 @@ Terminal assistant powered by an LLM (Gemini through the OpenAI SDK) that decide
 ✅ **Checklist**
 - [ ] Recuerda la conversación entre sesiones y `--reset` la borra
 - [ ] Sin API key, el mensaje de error es claro
-- [ ] 7 tests en verde sin llamar a la API
+- [ ] 8 tests en verde sin llamar a la API (incluido el caso Gemini)
 - [ ] README con GIF, decisiones y cómo ejecutarlo
 - [ ] Proyecto marcado como Done en el README principal
 - [ ] 1 candidatura más; titular y destacado de LinkedIn
