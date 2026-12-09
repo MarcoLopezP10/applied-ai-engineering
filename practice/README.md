@@ -32,6 +32,10 @@ Weekly exercises from my [AI Engineer roadmap](../README.md). Each folder contai
 - [`resultados.md`](semana5/resultados.md): comparison of temperature 0.2 vs 0.8 on three of my own files.
 - [`prompt_library.md`](semana5/prompt_library.md): five prompting techniques with examples that worked and failed.
 
+## Week 6: Tool calling
+
+- [CLI AI Assistant](../projects/01-cli-ai-assistant): terminal assistant with tool calling (read files safely, current time), model fallback and streaming responses. Project in progress (finished in week 7).
+
 ---
 
 ## Running locally
