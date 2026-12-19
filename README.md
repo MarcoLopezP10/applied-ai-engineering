@@ -128,7 +128,7 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 | 6 | Tool calling and streaming: CLI AI Assistant (1/2) | Done | [#8](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/8) |
 | 7 | CLI AI Assistant (2/2): persistent history, validated config, latency metrics | Done | [#9](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/9) |
 | 8 | Exam week, no code | — | — |
-| 9 | Docker, Compose, pgvector and embeddings: semantic search · [code](practice/semana9) | Done | — |
+| 9 | Docker, Compose, pgvector and embeddings: semantic search · [code](practice/semana9) | Done | [#14](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/14) |
 | 10–11 | DocuChat v0: PDF ingestion, search and cited answers | Next | — |
 
 Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
