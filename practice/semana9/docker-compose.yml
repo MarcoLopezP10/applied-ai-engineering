@@ -1,0 +1,33 @@
+# Week 9: the CRUD API and PostgreSQL with pgvector.
+#   cd practice/semana9 && docker compose up --build
+# Local-only credentials: never reuse them outside your machine.
+services:
+  db:
+    image: pgvector/pgvector:pg16 # PostgreSQL 16 with the pgvector extension installed
+    environment:
+      POSTGRES_USER: marco
+      POSTGRES_PASSWORD: marco
+      POSTGRES_DB: practicas
+    ports:
+      - "127.0.0.1:5432:5432" # reachable from your Mac only, not from your network
+    volumes:
+      - pgdata:/var/lib/postgresql/data # data survives `docker compose down`
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marco -d practicas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./api
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Inside Compose the host is the service name "db", not localhost
+      DATABASE_URL: postgresql://marco:marco@db:5432/practicas
+    depends_on:
+      db:
+        condition: service_healthy # start the API only when PostgreSQL accepts connections
+
+volumes:
+  pgdata:

@@ -8,7 +8,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/release/python-3110/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/MarcoLopezP10/applied-ai-engineering)](https://github.com/MarcoLopezP10/applied-ai-engineering/commits/main)
-[![Progress](https://img.shields.io/badge/weeks-7%2F48-2ea44f)](#weekly-progress)
+[![Progress](https://img.shields.io/badge/weeks-8%2F48-2ea44f)](#weekly-progress)
 
 [Quick start](#quick-start) · [Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
 
@@ -20,7 +20,7 @@
 
 ## At a glance
 
-| **1** | **58** | **7 / 48** | **12** |
+| **1** | **58** | **8 / 48** | **13** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
@@ -98,10 +98,11 @@ gantt
     tickInterval 1month
     section 1 Foundations
     Weeks 1-7 CLI AI Assistant     :done, p1, 2026-10-05, 2026-12-14
-    You are here - week 7 of 48    :milestone, now, 2026-12-13, 0d
-    Week 8 exams                   :p1b, 2026-12-14, 2026-12-21
+    Week 8 exams                   :done, p1b, 2026-12-14, 2026-12-21
     section 2 Winter sprint
-    Weeks 9-11 DocuChat v0         :p2, 2026-12-21, 2027-01-11
+    Week 9 Docker and pgvector     :done, p2a, 2026-12-21, 2026-12-28
+    You are here - week 9 of 48    :milestone, now, 2026-12-27, 0d
+    Weeks 10-11 DocuChat v0        :p2, 2026-12-28, 2027-01-11
     section 3 RAG to production
     Weeks 12-23 DocuChat and ML    :p3, 2027-01-11, 2027-04-05
     section 4 Agents
@@ -115,7 +116,7 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 ## Weekly progress
 
 <details>
-<summary>7 of 48 weeks completed. Click to see each week.</summary>
+<summary>8 of 48 weeks completed. Click to see each week.</summary>
 
 | Week | Topic | Status | PR |
 |:---:|---|:---:|:---:|
@@ -126,8 +127,9 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 | 5 | Prompt engineering and structured outputs validated with Pydantic · [code](practice/semana5) | Done | [#5](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/5), [#6](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/6) |
 | 6 | Tool calling and streaming: CLI AI Assistant (1/2) | Done | [#8](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/8) |
 | 7 | CLI AI Assistant (2/2): persistent history, validated config, latency metrics | Done | [#9](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/9) |
-| 8 | Exam week: review and consolidation | Next | — |
-| 9–11 | Docker, pgvector and embeddings: DocuChat v0 | Planned | — |
+| 8 | Exam week, no code | — | — |
+| 9 | Docker, Compose, pgvector and embeddings: semantic search · [code](practice/semana9) | Done | [#14](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/14) |
+| 10–11 | DocuChat v0: PDF ingestion, search and cited answers | Next | — |
 
 Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
 

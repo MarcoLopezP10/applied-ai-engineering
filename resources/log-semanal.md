@@ -4,6 +4,27 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 9 · 21–27 dic 2026 (hecha el 19 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - API de la semana 2 en Docker: versiones fijadas, usuario no root, healthcheck; caché de capas comprobada (49 s → 4,8 s al cambiar solo el código)
+    - Arreglados 2 bugs de la semana 2: PUT y DELETE de un id inexistente ahora dan 404
+    - Docker Compose con API + PostgreSQL 16 con pgvector: `/db-check` da 503 con la BD parada; los datos sobreviven a `down` + `up`
+    - Búsqueda por significado: 20 frases con `gemini-embedding-001` (768 d) en pgvector. Aciertos a 0,20–0,40 y fallos a 0,42–0,45 entre los 3 primeros
+    - 48 tests (7 de integración contra pgvector real, cada uno en su propia base de datos temporal)
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+    - Docker Desktop 4.0.0 ya no arranca en macOS 15.7; la semana se hizo con Colima. Actualizar Docker Desktop
+    - La capa gratuita de embeddings permite 100 textos por minuto: en DocuChat, guardar los embeddings y no recalcularlos en cada ejecución
+
+---
+
+## Semana 8 · 14–20 dic 2026
+- Exam week, no code
+
+---
+
 ## Semana 7 · 7–13 dic 2026
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:
