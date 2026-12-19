@@ -1,0 +1,11 @@
+# Only main.py and requirements.txt are needed inside the image.
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+Dockerfile
+.dockerignore
