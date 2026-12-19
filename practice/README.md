@@ -40,6 +40,14 @@ Weekly exercises from my [AI Engineer roadmap](../README.md). Each folder contai
 
 - [CLI AI Assistant](../projects/01-cli-ai-assistant): persistent history with `--reset` and safe trimming, configuration validated with `pydantic-settings`, 41 offline tests and latency measured against Gemini. Done except the demo GIF.
 
+## Week 9: Docker, pgvector and embeddings
+
+- [`api/`](semana9/api): the Week 2 API containerized (pinned requirements, non-root user, health check), with `/health` and `/db-check`. Fixes two Week 2 bugs: PUT and DELETE on an unknown id now return 404.
+- [`docker-compose.yml`](semana9/docker-compose.yml): API + PostgreSQL (pgvector) with a health-checked start and a persistent volume.
+- [`embeddings_demo.py`](semana9/embeddings_demo.py): semantic search over 20 sentences with Gemini embeddings (768 dimensions) and pgvector cosine distance. Validates every response and retries 429 and 503.
+- [`NOTAS.md`](semana9/NOTAS.md): Docker in five ideas and the distances measured.
+- Tests (48, including pgvector integration tests that skip without a database): `uv run pytest practice/semana9`.
+
 ---
 
 ## Running locally
