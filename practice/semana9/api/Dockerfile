@@ -1,10 +1,12 @@
 # Base image: Python 3.11, slim variant (Debian without extras)
 FROM python:3.11-slim
 
-# No .pyc files, logs straight to the terminal, no pip version check
+# No .pyc files, logs straight to the terminal, no pip version check.
+# pip runs as root on purpose (packages owned by root), so silence its warning.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_ROOT_USER_ACTION=ignore
 
 WORKDIR /app
 
