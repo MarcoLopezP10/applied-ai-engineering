@@ -1,6 +1,7 @@
 """Tests for the containerized CRUD API (practice/semana9/api/main.py)."""
 
 from collections.abc import Iterator
+from typing import Self
 
 import pytest
 from api import main
@@ -126,3 +127,53 @@ def test_update_invalid_body_is_422(client: TestClient) -> None:
     response = client.put(f"/tasks/{task['id']}", json={"completed": True})
     assert response.status_code == 422
     assert client.get(f"/tasks/{task['id']}").json() == task
+
+
+def test_db_check_without_database_url_is_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    response = client.get("/db-check")
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Database not configured: DATABASE_URL is not set"
+    }
+
+
+def test_db_check_with_unreachable_database_is_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Port 1 on localhost: nothing listens there, so the connection is refused at once.
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@127.0.0.1:1/db")
+    response = client.get("/db-check")
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Database unavailable: cannot connect to PostgreSQL"
+    }
+    assert "secret" not in response.text
+
+
+def test_db_check_ok_returns_version(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeConnection:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *exc_info: object) -> None:
+            return None
+
+        def execute(self, query: str) -> Self:
+            assert query == "SELECT version()"
+            return self
+
+        def fetchone(self) -> tuple[str]:
+            return ("PostgreSQL 16.x",)
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db:5432/d")
+    monkeypatch.setattr(
+        main.psycopg, "connect", lambda *args, **kwargs: FakeConnection()
+    )
+    response = client.get("/db-check")
+    assert response.status_code == 200
+    assert response.json() == {"db": "ok", "version": "PostgreSQL 16.x"}

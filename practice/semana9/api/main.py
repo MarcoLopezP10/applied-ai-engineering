@@ -5,12 +5,21 @@ Changes from practice/semana2/miniCRUD_API.py:
   DELETE crashed with a 500 KeyError).
 - DELETE answers 204 No Content instead of a 200 with a null body.
 - New /health endpoint, used by Docker to know the app is alive.
+- New /db-check endpoint: 503 with a clear message when PostgreSQL is
+  unreachable or DATABASE_URL is missing.
 """
 
+import logging
+import os
 import uuid
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
+
+logger = logging.getLogger("uvicorn.error")
+
+DB_CONNECT_TIMEOUT_SECONDS = 3
 
 app = FastAPI(
     title="Mini CRUD API",
@@ -40,6 +49,28 @@ def _get_or_404(task_id: str) -> Task:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/db-check")
+def db_check() -> dict[str, str]:
+    """Check that the API can reach PostgreSQL."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise HTTPException(
+            status_code=503, detail="Database not configured: DATABASE_URL is not set"
+        )
+    try:
+        with psycopg.connect(
+            database_url, connect_timeout=DB_CONNECT_TIMEOUT_SECONDS
+        ) as conn:
+            row = conn.execute("SELECT version()").fetchone()
+    except psycopg.OperationalError as exc:
+        # The full error (host, port) goes to the logs, not to the client.
+        logger.warning("Database check failed: %s", exc)
+        raise HTTPException(
+            status_code=503, detail="Database unavailable: cannot connect to PostgreSQL"
+        ) from exc
+    return {"db": "ok", "version": row[0] if row else "unknown"}
 
 
 @app.post("/tasks", response_model=Task, status_code=201)
