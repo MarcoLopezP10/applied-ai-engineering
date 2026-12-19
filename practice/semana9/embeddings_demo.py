@@ -39,6 +39,7 @@ DEFAULT_DATABASE_URL = "postgresql://marco:marco@localhost:5432/practicas"
 RETRYABLE_STATUS = frozenset({429, 503})  # rate limit and overloaded
 MAX_ATTEMPTS = 4
 BASE_DELAY_SECONDS = 1.0  # 1 s, 2 s, 4 s between attempts
+MAX_RETRY_AFTER_SECONDS = 60.0  # never wait longer than this, whatever the API asks
 
 FRASES = [
     "El Real Madrid ganó la final en el último minuto.",
@@ -83,6 +84,17 @@ def database_url() -> str:
     return os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
 
 
+def _retry_delay(exc: APIStatusError, attempt: int) -> float:
+    """Seconds to wait: the API's Retry-After header if it sends one, else backoff."""
+    retry_after = exc.response.headers.get("retry-after")
+    try:
+        if retry_after is not None:
+            return min(max(float(retry_after), 0.0), MAX_RETRY_AFTER_SECONDS)
+    except ValueError:
+        pass  # an HTTP date instead of seconds: fall back to backoff
+    return BASE_DELAY_SECONDS * 2 ** (attempt - 1)
+
+
 def _create_with_retry(
     client: Any, textos: list[str], sleep: Callable[[float], None]
 ) -> Any:
@@ -95,7 +107,7 @@ def _create_with_retry(
         except APIStatusError as exc:
             if exc.status_code not in RETRYABLE_STATUS or attempt == MAX_ATTEMPTS:
                 raise
-            delay = BASE_DELAY_SECONDS * 2 ** (attempt - 1)
+            delay = _retry_delay(exc, attempt)
             logger.warning(
                 "Embeddings API returned %s (attempt %s/%s), retrying in %.0f s",
                 exc.status_code,
@@ -196,7 +208,10 @@ def _imprimir(conn: psycopg.Connection, pregunta: str, client: Any) -> None:
 
 
 def main(preguntas: Sequence[str]) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # Third-party libraries stay at WARNING (httpx logs every request at INFO);
+    # our own retry messages are shown.
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    logger.setLevel(logging.INFO)
     client = get_client()
     with conectar() as conn:
         preparar_tabla(conn, FRASES, client)

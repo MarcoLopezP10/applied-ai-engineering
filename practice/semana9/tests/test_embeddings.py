@@ -146,3 +146,16 @@ def test_database_url_comes_from_the_environment(
 def test_buscar_rejects_k_below_one() -> None:
     with pytest.raises(ValueError, match="k must be at least 1"):
         embeddings_demo.buscar(conn=None, pregunta="hola", k=0, client=FakeClient())  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected"),
+    [("7", 7.0), ("600", embeddings_demo.MAX_RETRY_AFTER_SECONDS), ("soon", 1.0)],
+)
+def test_429_waits_what_retry_after_says_capped(
+    retry_after: str, expected: float
+) -> None:
+    client = FakeClient(errors=[api_error(429, {"retry-after": retry_after})])
+    sleep = SleepRecorder()
+    embed(["a"], client, sleep=sleep)
+    assert sleep.delays == [expected]

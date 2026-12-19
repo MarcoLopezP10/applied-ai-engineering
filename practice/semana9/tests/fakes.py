@@ -26,9 +26,11 @@ def topic_vectorizer(
     return vectorize
 
 
-def api_error(status: int) -> openai.APIStatusError:
+def api_error(
+    status: int, headers: dict[str, str] | None = None
+) -> openai.APIStatusError:
     request = httpx.Request("POST", "https://example.test/embeddings")
-    response = httpx.Response(status, request=request)
+    response = httpx.Response(status, request=request, headers=headers)
     return openai.APIStatusError(f"HTTP {status}", response=response, body=None)
 
 
