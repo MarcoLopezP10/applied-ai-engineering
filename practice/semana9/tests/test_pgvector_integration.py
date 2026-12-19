@@ -5,11 +5,12 @@ the database is not reachable. Start it with:
 
     cd practice/semana9 && docker compose up -d db
 
-Everything runs in a throwaway schema, so the demo's `frases` table is untouched.
+Each test gets its own throwaway database, so the demo's `frases` table is untouched.
 """
 
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import embeddings_demo
 import openai
@@ -17,6 +18,7 @@ import psycopg
 import pytest
 from fakes import FakeClient, api_error, topic_vectorizer
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 TOPICS = {"perro": 0, "gato": 1, "coche": 2, "paella": 3}
 FRASES = [
@@ -27,24 +29,37 @@ FRASES = [
 ]
 
 
-@pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
-    url = embeddings_demo.database_url()
+def connect_or_skip(url: str) -> psycopg.Connection:
     try:
-        connection = psycopg.connect(url, autocommit=True, connect_timeout=3)
+        return psycopg.connect(url, autocommit=True, connect_timeout=3)
     except psycopg.OperationalError as exc:
         pytest.skip(f"PostgreSQL not reachable at {url}: {exc}")
-    connection.close()
 
-    schema = sql.Identifier(f"test_semana9_{uuid.uuid4().hex[:8]}")
-    with embeddings_demo.conectar(url) as connection:
-        connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
-        # The vector type lives in public, so keep it on the search path.
-        connection.execute(sql.SQL("SET search_path TO {}, public").format(schema))
+
+@contextmanager
+def temporary_database(url: str) -> Iterator[psycopg.Connection]:
+    """A whole throwaway database with pgvector, dropped afterwards.
+
+    A schema on the search path is not enough: DROP TABLE frases would fall
+    through to public.frases and delete the demo's table.
+    """
+    dbname = f"test_semana9_{uuid.uuid4().hex[:8]}"
+    name = sql.Identifier(dbname)
+    with connect_or_skip(url) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(name))
         try:
-            yield connection
+            with embeddings_demo.conectar(make_conninfo(url, dbname=dbname)) as conn:
+                yield conn
         finally:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+            admin.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name)
+            )
+
+
+@pytest.fixture
+def conn() -> Iterator[psycopg.Connection]:
+    with temporary_database(embeddings_demo.database_url()) as connection:
+        yield connection
 
 
 @pytest.fixture
@@ -102,3 +117,25 @@ def test_api_failure_keeps_the_previous_table(
     with pytest.raises(openai.APIStatusError, match="HTTP 400"):
         embeddings_demo.preparar_tabla(conn, ["otra"], failing)
     assert conn.execute("SELECT count(*) FROM frases").fetchone() == (len(FRASES),)
+
+
+def test_preparar_tabla_accepts_a_generator(
+    conn: psycopg.Connection, client: FakeClient
+) -> None:
+    embeddings_demo.preparar_tabla(conn, (f for f in FRASES), client)
+    assert conn.execute("SELECT count(*) FROM frases").fetchone() == (len(FRASES),)
+
+
+def test_does_not_touch_the_demo_table(client: FakeClient) -> None:
+    """Regression: the tests used to drop public.frases in the main database."""
+    url = embeddings_demo.database_url()
+    with connect_or_skip(url) as main_db:
+        main_db.execute("CREATE TABLE IF NOT EXISTS frases (id serial PRIMARY KEY)")
+        before = main_db.execute("SELECT to_regclass('frases')::oid").fetchone()
+
+    with temporary_database(url) as test_db:
+        embeddings_demo.preparar_tabla(test_db, FRASES, client)
+
+    with connect_or_skip(url) as main_db:
+        after = main_db.execute("SELECT to_regclass('frases')::oid").fetchone()
+    assert after == before

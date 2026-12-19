@@ -64,7 +64,9 @@ def db_check() -> dict[str, str]:
             database_url, connect_timeout=DB_CONNECT_TIMEOUT_SECONDS
         ) as conn:
             row = conn.execute("SELECT version()").fetchone()
-    except psycopg.OperationalError as exc:
+    except (
+        psycopg.Error
+    ) as exc:  # unreachable server, wrong credentials or a malformed URL
         # The full error (host, port) goes to the logs, not to the client.
         logger.warning("Database check failed: %s", exc)
         raise HTTPException(

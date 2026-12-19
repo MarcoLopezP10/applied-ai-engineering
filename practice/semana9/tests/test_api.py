@@ -177,3 +177,11 @@ def test_db_check_ok_returns_version(
     response = client.get("/db-check")
     assert response.status_code == 200
     assert response.json() == {"db": "ok", "version": "PostgreSQL 16.x"}
+
+
+def test_db_check_with_malformed_database_url_is_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "not-a-url")
+    response = client.get("/db-check")
+    assert response.status_code == 503

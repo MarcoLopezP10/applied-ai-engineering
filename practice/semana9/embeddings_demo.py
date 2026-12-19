@@ -160,8 +160,12 @@ def embed(
 def conectar(url: str | None = None) -> psycopg.Connection:
     """Open a connection with pgvector ready (extension created and type registered)."""
     conn = psycopg.connect(url or database_url(), autocommit=True)
-    conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    register_vector(conn)  # teaches psycopg to send and read numpy vectors
+    try:
+        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        register_vector(conn)  # teaches psycopg to send and read numpy vectors
+    except psycopg.Error:
+        conn.close()  # do not leak the connection if pgvector is missing
+        raise
     return conn
 
 
@@ -172,6 +176,7 @@ def preparar_tabla(
 
     Embeddings are computed first, so an API failure leaves the old table intact.
     """
+    frases = list(frases)  # a generator would be empty by the time we zip it
     vectores = embed(frases, client)
     with conn.transaction():
         conn.execute("DROP TABLE IF EXISTS frases")
