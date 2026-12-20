@@ -15,7 +15,7 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 - Algoritmos (acumulado): _
 - Candidaturas (acumulado): _ · Contactos (acumulado): _
 - Qué falló y qué cambio la semana que viene:
-    - Docker Desktop 4.0.0 ya no arranca en macOS 15.7; la semana se hizo con Colima. Actualizar Docker Desktop
+    - Docker Desktop 4.0.0 ya no arrancaba en macOS 15.7; la semana se hizo con Colima. El 20 dic actualicé a Docker Desktop 4.103.0 y repetí todas las pruebas: mismo resultado
     - La capa gratuita de embeddings permite 100 textos por minuto: en DocuChat, guardar los embeddings y no recalcularlos en cada ejecución
 
 ---

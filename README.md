@@ -20,7 +20,7 @@
 
 ## At a glance
 
-| **1** | **58** | **8 / 48** | **13** |
+| **1** | **58** | **8 / 48** | **14** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
