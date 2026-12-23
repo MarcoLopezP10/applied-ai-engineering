@@ -1,8 +1,8 @@
 """DocuChat settings: one place for everything that can change between environments."""
 
 from functools import lru_cache
+from pathlib import Path
 
-from dotenv import find_dotenv
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     """Every field can be overridden by an environment variable with the same name
     (case-insensitive), e.g. DATABASE_URL=... or CHUNK_SIZE=800."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    # hide_input_in_errors: a validation error must not print the values it got,
+    # because one of them is the API key.
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
     # Required. SecretStr hides the value in repr and logs.
     google_api_key: SecretStr
@@ -45,11 +47,22 @@ class Settings(BaseSettings):
         return self
 
 
+def env_files(start: Path | None = None) -> tuple[Path, ...]:
+    """Every .env from `start` (default: the current directory) up to the filesystem root.
+
+    Farthest first, because pydantic-settings lets later files win: a variable in a
+    nearer .env overrides the same variable further up, and a nearer .env without
+    the key does not hide the key at the repo root.
+    """
+    here = (start or Path.cwd()).resolve()
+    found = [folder / ".env" for folder in (here, *here.parents) if (folder / ".env").is_file()]
+    return tuple(reversed(found))
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Load the settings once. Raises pydantic.ValidationError if something is missing.
 
-    The .env is searched from the current directory upwards, so running from the
-    project folder finds the one at the repo root. Real environment variables win.
+    Real environment variables win over every .env file.
     """
-    return Settings(_env_file=find_dotenv(usecwd=True) or None)
+    return Settings(_env_file=env_files() or None)
