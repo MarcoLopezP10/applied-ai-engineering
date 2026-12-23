@@ -2,7 +2,8 @@
 and a throwaway PostgreSQL database per test.
 
 Tests that need the database skip when it is not reachable. Start it with
-`docker compose up -d` (CI runs a pgvector service on the same port).
+`docker compose up -d`. CI runs a pgvector service on the same port and sets
+DOCUCHAT_REQUIRE_DB, which turns that skip into a failure.
 """
 
 import io
@@ -134,7 +135,10 @@ def database_url() -> Iterator[str]:
     try:
         admin = psycopg.connect(_psycopg_url(admin_url), autocommit=True, connect_timeout=3)
     except psycopg.OperationalError as exc:
-        pytest.skip(f"PostgreSQL not reachable at {make_url(admin_url).host}: {exc}")
+        reason = f"PostgreSQL not reachable at {make_url(admin_url).host}: {exc}"
+        if os.getenv("DOCUCHAT_REQUIRE_DB"):
+            pytest.fail(reason)  # CI sets this: there the database must be up
+        pytest.skip(reason)
     name = f"test_docuchat_{uuid.uuid4().hex[:8]}"
     with admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
