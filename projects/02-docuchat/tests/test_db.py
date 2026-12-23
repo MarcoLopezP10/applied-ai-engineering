@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import EMBEDDING_DIM
 from app.db import Chunk
 from app.ingest import ingest_pdf
+from app.retrieval import nearest_chunks
 
 
 def test_embedding_column_is_vector_768(session: Session) -> None:
@@ -62,3 +63,17 @@ def test_long_page_becomes_several_chunks_on_the_same_page(session: Session) -> 
     assert pages[0] == 1
     assert set(pages[1:]) == {2}
     assert len(pages) >= 4
+
+
+def test_the_app_search_query_uses_the_hnsw_index(session: Session) -> None:
+    """EXPLAIN of the exact statement search() runs, join included.
+
+    The guide's query (chunks only) is not enough: a flat join with documents was
+    planned as a join plus a sort of every row on a small table. See nearest_chunks.
+    """
+    ingest_pdf(session, "doc.pdf", make_pdf(["Uno.", "Dos.", "Tres."]), FakeEmbedder())
+    session.execute(text("SET LOCAL enable_seqscan = off"))
+    statement = nearest_chunks(np.full(EMBEDDING_DIM, 0.1), k=2)
+    compiled = statement.compile(session.bind, compile_kwargs={"literal_binds": True})
+    plan = "\n".join(row[0] for row in session.execute(text(f"EXPLAIN {compiled}")))
+    assert "Index Scan using chunks_embedding_hnsw" in plan
