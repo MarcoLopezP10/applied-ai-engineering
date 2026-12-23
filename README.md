@@ -8,7 +8,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/release/python-3110/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/MarcoLopezP10/applied-ai-engineering)](https://github.com/MarcoLopezP10/applied-ai-engineering/commits/main)
-[![Progress](https://img.shields.io/badge/weeks-8%2F48-2ea44f)](#weekly-progress)
+[![Progress](https://img.shields.io/badge/weeks-9%2F48-2ea44f)](#weekly-progress)
 
 [Quick start](#quick-start) · [Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
 
@@ -20,7 +20,7 @@
 
 ## At a glance
 
-| **1** | **58** | **8 / 48** | **14** |
+| **1** | **137** | **9 / 48** | **15** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
@@ -84,7 +84,7 @@ Median latency: 1.5 s without tools, about 3 s with one tool round. The [project
 
 | # | Project | Problem it solves | Stack | Status | Link |
 |:---:|---|---|---|---|:---:|
-| 02 | **DocuChat** | Answers questions about your PDFs and cites the page | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | Planned · Dec 2026 – Mar 2027 | — |
+| 02 | **DocuChat** | Answers questions about your PDFs and cites the page | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | In progress · v0 PDF ingestion and semantic search with page numbers done, cited answers next | [code](projects/02-docuchat) |
 | 03 | **ML in Production** | Takes a trained model to a tracked, served and monitored service | MLflow, FastAPI, Docker | Planned · Mar – Apr 2027 | — |
 | 04 | **Support Agent** | Handles support tickets over a mock CRM and asks a human before risky actions | LangGraph, MCP, webhooks and queues, agent evals | Planned · Apr – Jun 2027 | — |
 
@@ -101,8 +101,9 @@ gantt
     Week 8 exams                   :done, p1b, 2026-12-14, 2026-12-21
     section 2 Winter sprint
     Week 9 Docker and pgvector     :done, p2a, 2026-12-21, 2026-12-28
-    You are here - week 9 of 48    :milestone, now, 2026-12-27, 0d
-    Weeks 10-11 DocuChat v0        :p2, 2026-12-28, 2027-01-11
+    Week 10 DocuChat ingestion     :done, p2b, 2026-12-28, 2027-01-04
+    You are here - week 10 of 48   :milestone, now, 2027-01-03, 0d
+    Week 11 DocuChat answers       :p2c, 2027-01-04, 2027-01-11
     section 3 RAG to production
     Weeks 12-23 DocuChat and ML    :p3, 2027-01-11, 2027-04-05
     section 4 Agents
@@ -116,7 +117,7 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 ## Weekly progress
 
 <details>
-<summary>8 of 48 weeks completed. Click to see each week.</summary>
+<summary>9 of 48 weeks completed. Click to see each week.</summary>
 
 | Week | Topic | Status | PR |
 |:---:|---|:---:|:---:|
@@ -129,7 +130,8 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 | 7 | CLI AI Assistant (2/2): persistent history, validated config, latency metrics | Done | [#9](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/9) |
 | 8 | Exam week, no code | — | — |
 | 9 | Docker, Compose, pgvector and embeddings: semantic search · [code](practice/semana9) | Done | [#14](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/14) |
-| 10–11 | DocuChat v0: PDF ingestion, search and cited answers | Next | — |
+| 10 | DocuChat v0 (1/2): PDF ingestion, chunking and semantic search with an HNSW index · [code](projects/02-docuchat) | Done | [#16](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/16) |
+| 11 | DocuChat v0 (2/2): answers that cite their pages | Next | — |
 
 Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
 

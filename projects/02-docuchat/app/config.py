@@ -1,0 +1,68 @@
+"""DocuChat settings: one place for everything that can change between environments."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Size of every embedding. It is a constant, not a setting: it is part of the database
+# schema (the `vector(768)` column and its index), so changing it means re-creating the
+# table and re-embedding every document. db.py and llm.py both read it from here.
+# 768 keeps vectors small and indexable (pgvector's HNSW index takes at most 2000).
+EMBEDDING_DIM = 768
+
+
+class Settings(BaseSettings):
+    """Every field can be overridden by an environment variable with the same name
+    (case-insensitive), e.g. DATABASE_URL=... or CHUNK_SIZE=800."""
+
+    # hide_input_in_errors: a validation error must not print the values it got,
+    # because one of them is the API key.
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
+
+    # Required. SecretStr hides the value in repr and logs.
+    google_api_key: SecretStr
+    database_url: str = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
+    chat_model: str = "gemini-3.8-flash"  # used from week 11 on, to answer
+    # Available until at least May 2028. Do not swap in gemini-embedding-2 without
+    # re-embedding everything: its vectors live in a different space.
+    embedding_model: str = "gemini-embedding-001"
+    embedding_batch_size: int = Field(default=50, ge=1, le=100)  # texts per API call
+    chunk_size: int = Field(default=1000, ge=100)  # characters
+    chunk_overlap: int = Field(default=150, ge=0)
+    max_upload_mb: int = Field(default=20, ge=1)
+
+    @field_validator("google_api_key")
+    @classmethod
+    def key_is_not_blank(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("GOOGLE_API_KEY is empty")
+        return value
+
+    @model_validator(mode="after")
+    def overlap_smaller_than_chunk(self) -> "Settings":
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
+        return self
+
+
+def env_files(start: Path | None = None) -> tuple[Path, ...]:
+    """Every .env from `start` (default: the current directory) up to the filesystem root.
+
+    Farthest first, because pydantic-settings lets later files win: a variable in a
+    nearer .env overrides the same variable further up, and a nearer .env without
+    the key does not hide the key at the repo root.
+    """
+    here = (start or Path.cwd()).resolve()
+    found = [folder / ".env" for folder in (here, *here.parents) if (folder / ".env").is_file()]
+    return tuple(reversed(found))
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Load the settings once. Raises pydantic.ValidationError if something is missing.
+
+    Real environment variables win over every .env file.
+    """
+    return Settings(_env_file=env_files() or None)

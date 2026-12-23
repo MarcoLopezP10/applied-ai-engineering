@@ -9,6 +9,25 @@ jobs:
   projects:
     name: Lint and test projects
     runs-on: ubuntu-latest
+    # DocuChat's integration tests need PostgreSQL with pgvector, on the same port as
+    # its local compose file. Throwaway CI-only credentials, as in that file.
+    services:
+      pgvector:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docuchat
+          POSTGRES_PASSWORD: docuchat
+          POSTGRES_DB: docuchat
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U docuchat -d docuchat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # In CI a missing database is an error, not a skipped test.
+      DOCUCHAT_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -21,6 +40,7 @@ jobs:
       # Each project under projects/ with its own pyproject.toml is checked on its own.
       # Practice code from weeks 1-5 is out of scope on purpose.
       # Tests mock the LLM, so no API key is needed here.
+      # -rs lists skipped tests, so a skip is visible in the log.
       - name: Ruff and pytest per project
         run: |
           shopt -s nullglob
@@ -34,7 +54,7 @@ jobs:
               uv sync --all-groups
               uv run --with ruff ruff check .
               uv run --with ruff ruff format --check .
-              uv run --with pytest pytest -q
+              uv run --with pytest pytest -q -rs
             )
             echo "::endgroup::"
           done

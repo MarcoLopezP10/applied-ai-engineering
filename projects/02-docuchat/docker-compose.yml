@@ -1,0 +1,23 @@
+# DocuChat database: PostgreSQL 16 with pgvector.
+#   docker compose up -d
+# Port 5433 on the Mac so it does not clash with week 9 (5432).
+# Local-only credentials: never reuse them outside your machine.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: docuchat
+      POSTGRES_PASSWORD: docuchat
+      POSTGRES_DB: docuchat
+    ports:
+      - "127.0.0.1:5433:5432" # reachable from this Mac only
+    volumes:
+      - docuchat_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docuchat -d docuchat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  docuchat_data:

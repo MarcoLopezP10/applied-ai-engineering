@@ -4,6 +4,22 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 10 · 28 dic 2026 – 3 ene 2027 (hecha el 23 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - DocuChat v0 (`projects/02-docuchat`): FastAPI + SQLAlchemy + pgvector. Subir, listar y borrar PDFs (los chunks se borran en cascada) y `/search` con documento, página y score
+    - Probado con 3 papers de arXiv y un PDF de ejemplo: 223 chunks. 7 de 8 preguntas con la página correcta entre los 3 primeros; búsqueda en ~0,3 s
+    - Índice HNSW visto en `EXPLAIN`. Con 20.000 vectores: de ~120 ms a 3–9 ms; recall@5 de 1,0 con datos agrupados y de 0,24 con vectores aleatorios
+    - 79 tests (unitarios + integración contra pgvector, también en CI con un servicio de Postgres)
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+    - El JOIN de la búsqueda con `documents` dejaba al planificador ordenar todas las filas en vez de usar HNSW (con pocas filas). Ahora los vecinos se buscan en una subconsulta y un test comprueba el plan de la consulta real
+    - Un `.env` viejo en `projects/` tapaba la key del `.env` de la raíz. Ahora se cargan todos hacia arriba y gana el más cercano
+    - La cuota gratuita (100 textos/min) hizo que el tercer PDF seguido necesitara los 5 reintentos. Para la semana 11: no re-embeber nada y pensar en la ingesta en segundo plano
+
+---
+
 ## Semana 9 · 21–27 dic 2026 (hecha el 19 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:
