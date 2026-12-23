@@ -1,0 +1,98 @@
+# DocuChat v0 · notes
+
+Answers to the week 10 questions, with what we measured.
+
+## What happens to the chunks when a document is deleted?
+
+They are deleted too, by two mechanisms that agree:
+
+- **In the database:** `chunks.document_id` is a foreign key with `ON DELETE CASCADE` (`ForeignKey("documents.id", ondelete="CASCADE")` in `app/db.py`). `DELETE FROM documents WHERE id = 1` removes its chunks even if you run it by hand in `psql`.
+- **In SQLAlchemy:** the `Document.chunks` relationship has `cascade="all, delete-orphan"`. Deleting a `Document` object also deletes its `Chunk` objects, and a chunk removed from `document.chunks` is deleted as an orphan instead of being left with no document.
+
+`passive_deletes=True` tells SQLAlchemy to trust the database: on `session.delete(document)` it does not load every chunk only to delete it one by one; it sends one `DELETE` for the document and Postgres removes the chunks. With thousands of chunks per document, that is one statement instead of thousands.
+
+Without `ondelete="CASCADE"`, a delete from outside the ORM would fail with a foreign key error. Without the ORM cascade, SQLAlchemy would try to set `document_id` to NULL, which the `NOT NULL` column rejects. `tests/test_api.py::test_delete_removes_the_document_and_its_chunks` checks that no chunk is left.
+
+## Why is the vector size in the configuration and not written in `db.py`?
+
+So there is one place that says "768", used by the three things that must agree:
+
+1. the column type, `Vector(EMBEDDING_DIM)` in `app/db.py`;
+2. the request to Gemini, `dimensions=EMBEDDING_DIM` in `app/llm.py`;
+3. the check of every vector we receive, `shape == (EMBEDDING_DIM,)` in `app/llm.py`.
+
+If the number were written in two places, one could change without the other, and the first insert would fail with `expected 768 dimensions, not 3072`.
+
+We changed one thing from the guide: it is a module constant in `app/config.py`, **not** an environment variable. It is part of the schema. Postgres already has a `vector(768)` column and an index built on it; setting `EMBEDDING_DIM=1536` in `.env` would not change the table (`create_all` never alters existing tables). The app would start and fail on the first upload. Changing it is a migration: new column, re-embed every chunk, rebuild the index. A constant makes that a code change that goes through review.
+
+## The HNSW index
+
+`Index("chunks_embedding_hnsw", ..., postgresql_using="hnsw", postgresql_with={"m": 16, "ef_construction": 64}, postgresql_ops={"embedding": "vector_cosine_ops"})`
+
+- **What it is.** A graph of the vectors in layers: few long links at the top, many short ones at the bottom. A search starts at the top, walks towards the question and goes down a layer each time it cannot get closer. It looks at a few hundred vectors instead of all of them.
+- **`m = 16`:** links per node. More links → better recall, bigger index, slower build.
+- **`ef_construction = 64`:** how many candidates are kept while building. Higher → better graph, slower build.
+- **`hnsw.ef_search` (default 40):** how many candidates are kept while searching. It is set per session, not in the index. It also caps the results: an index scan returns at most `ef_search` rows, so `k` above 40 needs a higher `ef_search`. Our `k` stops at 20.
+- **`vector_cosine_ops`** must match the operator in the query, `<=>` (cosine distance). With `vector_l2_ops`, a query ordered by `<=>` would not use the index.
+- **Limit: 2,000 dimensions** for `vector`. That is why we ask Gemini for 768 instead of its default 3,072.
+- **Approximate.** It can miss a true nearest neighbour. That is the trade: recall for speed.
+
+### Seeing it in the plan
+
+With a few hundred rows Postgres prefers a sequential scan (it is cheaper), so to see the index we forbid that:
+
+```sql
+SET enable_seqscan = off;
+EXPLAIN ANALYZE
+SELECT id FROM chunks ORDER BY embedding <=> (SELECT embedding FROM chunks LIMIT 1) LIMIT 5;
+```
+
+On the real database (223 chunks from 4 PDFs):
+
+```
+Limit  (cost=10000000453.81..10000000456.38 rows=5 width=12) (actual time=496.292..496.338 rows=5 loops=1)
+  ...
+  ->  Index Scan using chunks_embedding_hnsw on chunks  (cost=453.67..568.46 rows=223 width=12) (actual time=0.621..0.665 rows=5 loops=1)
+        Order By: (embedding <=> $0)
+JIT: ... Total 496.938 ms
+Execution Time: 540.257 ms
+```
+
+The total said 540 ms, but 497 ms of it was JIT compilation: `enable_seqscan = off` adds a huge cost to sequential scans, the planner thinks the query is expensive and switches JIT on. The index scan itself took 0.7 ms.
+
+### The query the app runs is not the guide's query
+
+The guide's `EXPLAIN` checks `SELECT id FROM chunks ORDER BY ...`. The app also joins `documents` for the file name. Written as one flat join, on the same 223 chunks and with `enable_seqscan = off`, Postgres did not use HNSW: it read the chunks through `ix_chunks_document_id`, joined, and sorted all 223 rows. On 20,000 chunks with default settings the same flat query did use HNSW, so it was not broken, but whether the index is used depended on the join costs.
+
+`app/retrieval.py::nearest_chunks` puts the nearest-neighbour step in a subquery over `chunks` alone and joins after it. `tests/test_db.py::test_the_app_search_query_uses_the_hnsw_index` runs `EXPLAIN` on that exact statement.
+
+| Statement (223 chunks) | `enable_seqscan` | HNSW used | Execution |
+|---|:---:|:---:|:---:|
+| flat join | on | no | 1.9 ms |
+| flat join | off | no | 2.1 ms |
+| subquery, then join | on | no (seq scan is cheaper at this size) | 2.7 ms |
+| subquery, then join | off | yes | 0.8 ms |
+
+### Measured: exact search vs HNSW
+
+`scripts/bench_hnsw.py`, 20,000 vectors of 768 dimensions, 50 queries, k = 5, on this laptop (Intel i3, 8 GB, Docker Desktop). Each run uses its own temporary database.
+
+| Data | ef_search | Exact (median) | HNSW (median) | Speed-up | Recall@5 | Index build |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| clustered | 40 | 121.5 ms | 2.9 ms | 41.5x | 1.000 | 20.8 s |
+| clustered | 100 | 113.8 ms | 5.1 ms | 22.3x | 1.000 | 25.9 s |
+| uniform random | 40 | 132.2 ms | 5.1 ms | 25.7x | 0.236 | 71.1 s |
+| uniform random | 100 | 158.0 ms | 9.4 ms | 16.8x | 0.368 | 68.4 s |
+
+- The guide says "from hundreds of milliseconds to a few". Measured: from about 120 ms to 3–9 ms at 20,000 vectors.
+- **Recall depends on the data.** Clustered vectors (points around 200 topics, queries near stored points) behave like real embeddings: HNSW found the exact top 5 every time. Uniform random vectors are the worst case: in 768 dimensions every point is almost equally far from every other, so the graph has no shortcuts to follow and recall falls to 0.24.
+- **`ef_search` trades speed for recall.** From 40 to 100 on random data: recall 0.24 → 0.37, latency 5 → 9 ms.
+- **The build is the cost.** 20 to 70 s for 20,000 vectors on this laptop, and every insert updates the graph. For a bulk load it is faster to load first and create the index after.
+- **Under ~1,000 rows the index does not matter.** Postgres picks the sequential scan itself (see the table above), and that is the right choice.
+
+## What the real run showed
+
+- Free tier: about 100 embedded texts per minute. BERT (83 chunks) right after Attention (49) got one 429; RAG (88) needed all five retries, 2 + 4 + 8 + 16 + 32 = 62 s, and passed on the last one.
+- `gemini-embedding-001` at 768 dimensions returned a vector of norm 0.58 (not normalized) and `index: None` for the first item. `app/llm.py` normalizes and only sorts by `index` when every item has one.
+- 7 of 8 questions had the answer page in the top 3. A vague question ("Which document collection does RAG retrieve from?") missed it.
+- A `.env` bug that tests did not catch: `find_dotenv` stops at the nearest `.env`, and `projects/.env` (an old file with Postgres variables) hid the key in the repo root `.env`. `app/config.py::env_files` now loads every `.env` from the current folder up, nearest wins per variable, with a test for this case.
