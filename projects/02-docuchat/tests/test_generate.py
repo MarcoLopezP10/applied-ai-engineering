@@ -1,7 +1,7 @@
 """Generation with citations and abstention, and POST /ask. The model is always fake."""
 
 import pytest
-from conftest import FakeChat, FakeEmbedder, api_error, make_pdf
+from conftest import DAILY_QUOTA_BODY, FakeChat, FakeEmbedder, api_error, make_pdf
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -198,3 +198,14 @@ def test_ask_model_failures_map_to_clear_errors(
     app.dependency_overrides[get_chat_model] = lambda: FakeChat(error=error)
     response = client.post("/ask", json={"question": "What does the Transformer use?"})
     assert response.status_code == status
+
+
+def test_ask_with_daily_quota_used_up_says_so(client: TestClient) -> None:
+    client.post("/documents", files={"file": ("paper.pdf", make_pdf(PAGES), "application/pdf")})
+    error = api_error(429, body=DAILY_QUOTA_BODY)
+    app.dependency_overrides[get_chat_model] = lambda: FakeChat(error=error)
+    response = client.post("/ask", json={"question": "What does the Transformer use?"})
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The AI service (Gemini) daily quota is used up. Try tomorrow."
+    }

@@ -97,10 +97,33 @@ def fake_embedder() -> FakeEmbedder:
     return FakeEmbedder(TOPICS)
 
 
-def api_error(status: int, headers: dict[str, str] | None = None) -> openai.APIStatusError:
+def api_error(
+    status: int, headers: dict[str, str] | None = None, body: object = None
+) -> openai.APIStatusError:
     request = httpx.Request("POST", "https://example.test/embeddings")
     response = httpx.Response(status, request=request, headers=headers)
-    return openai.APIStatusError(f"HTTP {status}", response=response, body=None)
+    return openai.APIStatusError(f"HTTP {status}", response=response, body=body)
+
+
+# What Gemini sends when the free-tier daily quota of a model is used up (shortened).
+DAILY_QUOTA_BODY = [
+    {
+        "error": {
+            "code": 429,
+            "message": "You exceeded your current quota...",
+            "details": [
+                {
+                    "violations": [
+                        {
+                            "quotaMetric": "generate_content_free_tier_requests",
+                            "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                        }
+                    ]
+                }
+            ],
+        }
+    }
+]
 
 
 class FakeOpenAIClient:

@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.db import Chunk, Document, init_db, make_engine, make_session_factory
 from app.generate import AskResponse, answer
 from app.ingest import InvalidPDFError, NoTextError, ingest_pdf
-from app.llm import ChatError, ChatModel, Embedder, EmbeddingError, chat, embed
+from app.llm import ChatError, ChatModel, Embedder, EmbeddingError, chat, embed, is_daily_quota
 from app.retrieval import SearchHit, search
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,11 @@ def chat_error(request: Request, exc: ChatError) -> JSONResponse:
 @app.exception_handler(APIStatusError)
 def gemini_api_error(request: Request, exc: APIStatusError) -> JSONResponse:
     logger.error("Gemini API error %s: %s", exc.status_code, exc)
+    if is_daily_quota(exc):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "The AI service (Gemini) daily quota is used up. Try tomorrow."},
+        )
     if exc.status_code in (429, 503):
         return JSONResponse(
             status_code=503,

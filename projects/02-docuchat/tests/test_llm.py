@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import openai
 import pytest
-from conftest import FakeOpenAIClient, api_error
+from conftest import DAILY_QUOTA_BODY, FakeOpenAIClient, api_error
 
 from app import llm
 from app.config import EMBEDDING_DIM
@@ -248,3 +248,19 @@ def test_embeddings_have_no_time_budget() -> None:
     sleeps = Sleeps()
     assert len(embed(["a"], client=client, sleep=sleeps)) == 1
     assert sleeps.delays == list(RETRY_DELAYS_SECONDS)
+
+
+def test_daily_quota_is_not_retried() -> None:
+    # Found in the real eval: 20 requests a day per model. Waiting a minute is useless.
+    client = FakeChatClient(errors=[api_error(429, body=DAILY_QUOTA_BODY)])
+    sleeps = Sleeps()
+    with pytest.raises(openai.APIStatusError):
+        chat("s", "u", client=client, sleep=sleeps)
+    assert len(client.calls) == 1
+    assert sleeps.delays == []
+
+
+def test_per_minute_429_is_still_retried() -> None:
+    assert not llm.is_daily_quota(api_error(429))
+    assert llm.is_daily_quota(api_error(429, body=DAILY_QUOTA_BODY))
+    assert not llm.is_daily_quota(api_error(503, body=DAILY_QUOTA_BODY))

@@ -69,9 +69,17 @@ def _retry_delay(exc: Exception, attempt: int) -> float:
     return RETRY_DELAYS_SECONDS[attempt - 1]
 
 
+def is_daily_quota(exc: Exception) -> bool:
+    """A 429 for the per-day quota (free tier: as few as 20 chat requests a day per
+    model). Unlike the per-minute limit, waiting a minute does not fix it."""
+    if not isinstance(exc, APIStatusError) or exc.status_code != 429:
+        return False
+    return "PerDay" in f"{exc.body} {exc.message}"
+
+
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, APIStatusError):
-        return exc.status_code in RETRYABLE_STATUS
+        return exc.status_code in RETRYABLE_STATUS and not is_daily_quota(exc)
     return isinstance(exc, APIConnectionError)  # includes timeouts
 
 
@@ -175,7 +183,7 @@ def chat(
     """The model's answer to one system + user prompt, stripped.
 
     Uses one fixed model (no fallbacks), so eval numbers stay comparable. Each attempt
-    waits at most `chat_timeout_seconds` and all retries together `chat_budget_seconds`:
+    waits at most `chat_timeout_seconds`, and no retry starts after `chat_budget_seconds`:
     someone is waiting on the other side of POST /ask. Raises ChatError if the answer
     is empty or was cut (finish_reason other than "stop"): half an answer with half
     its citations is worse than an error.
