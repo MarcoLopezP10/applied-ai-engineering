@@ -173,6 +173,7 @@ def test_chat_returns_the_stripped_answer_of_the_configured_model() -> None:
                 {"role": "system", "content": "system rules"},
                 {"role": "user", "content": "the question"},
             ],
+            "timeout": 30.0,
         }
     ]
 
@@ -203,3 +204,47 @@ def test_chat_does_not_retry_a_bad_request() -> None:
     with pytest.raises(openai.APIStatusError):
         chat("s", "u", client=client, sleep=Sleeps())
     assert len(client.calls) == 1
+
+
+class SlowClock:
+    """A fake clock: sleeping and every API call move it forward."""
+
+    def __init__(self, seconds_per_call: float):
+        self.now = 0.0
+        self.seconds_per_call = seconds_per_call
+        self.delays: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.delays.append(seconds)
+        self.now += seconds
+
+
+def test_chat_gives_up_when_the_time_budget_runs_out() -> None:
+    # Every call times out after 30 s. Budget 90 s: calls end at 30, 62 and 96 s, and
+    # waiting 8 s more would pass 90, so the third failure is the last one.
+    clock = SlowClock(seconds_per_call=30.0)
+    timeout = openai.APITimeoutError(request=api_error(500).request)
+    client = FakeChatClient(errors=[timeout] * 6)
+    original_create = client.create
+
+    def slow_create(**kwargs):
+        clock.now += clock.seconds_per_call
+        return original_create(**kwargs)
+
+    client.create = slow_create
+    with pytest.raises(openai.APITimeoutError):
+        chat("s", "u", client=client, sleep=clock.sleep, clock=clock)
+    assert len(client.calls) == 3
+    assert clock.delays == [2.0, 4.0]
+    assert clock.now <= 96.0
+
+
+def test_embeddings_have_no_time_budget() -> None:
+    # Uploads wait for the per-minute quota: all retries are used.
+    client = FakeOpenAIClient(errors=[api_error(429)] * len(RETRY_DELAYS_SECONDS))
+    sleeps = Sleeps()
+    assert len(embed(["a"], client=client, sleep=sleeps)) == 1
+    assert sleeps.delays == list(RETRY_DELAYS_SECONDS)

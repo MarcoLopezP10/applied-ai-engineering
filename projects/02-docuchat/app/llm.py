@@ -75,8 +75,20 @@ def _is_retryable(exc: Exception) -> bool:
     return isinstance(exc, APIConnectionError)  # includes timeouts
 
 
-def _with_retry(call: Callable[[], T], what: str, sleep: Callable[[float], None]) -> T:
-    """Run `call`, retrying transient API errors (429, 5xx, no connection) with backoff."""
+def _with_retry(
+    call: Callable[[], T],
+    what: str,
+    sleep: Callable[[float], None],
+    *,
+    budget_seconds: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> T:
+    """Run `call`, retrying transient API errors (429, 5xx, no connection) with backoff.
+
+    With `budget_seconds`, gives up as soon as the next wait would go past it, so a
+    caller waiting on an HTTP request gets an error in time instead of minutes later.
+    """
+    start = clock()
     max_attempts = len(RETRY_DELAYS_SECONDS) + 1
     for attempt in range(1, max_attempts + 1):
         try:
@@ -85,6 +97,9 @@ def _with_retry(call: Callable[[], T], what: str, sleep: Callable[[float], None]
             if not _is_retryable(exc) or attempt == max_attempts:
                 raise
             delay = _retry_delay(exc, attempt)
+            if budget_seconds is not None and clock() - start + delay > budget_seconds:
+                logger.warning("%s API failed again; out of time budget, giving up", what)
+                raise
             logger.warning(
                 "%s API failed (%s), attempt %s/%s, retrying in %.0f s",
                 what,
@@ -155,12 +170,15 @@ def chat(
     *,
     client: Any = None,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
 ) -> str:
     """The model's answer to one system + user prompt, stripped.
 
-    Uses one fixed model (no fallbacks), so eval numbers stay comparable. Raises
-    ChatError if the answer is empty or was cut (finish_reason other than "stop"):
-    half an answer with half its citations is worse than an error.
+    Uses one fixed model (no fallbacks), so eval numbers stay comparable. Each attempt
+    waits at most `chat_timeout_seconds` and all retries together `chat_budget_seconds`:
+    someone is waiting on the other side of POST /ask. Raises ChatError if the answer
+    is empty or was cut (finish_reason other than "stop"): half an answer with half
+    its citations is worse than an error.
     """
     settings = get_settings()
     client = client or get_client()
@@ -172,9 +190,12 @@ def chat(
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            timeout=settings.chat_timeout_seconds,
         ),
         "Chat",
         sleep,
+        budget_seconds=settings.chat_budget_seconds,
+        clock=clock,
     )
     if not response.choices:
         raise ChatError("The chat API returned no choices")
