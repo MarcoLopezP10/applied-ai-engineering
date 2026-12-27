@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     # Required. SecretStr hides the value in repr and logs.
     google_api_key: SecretStr
     database_url: str = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
-    chat_model: str = "gemini-3.8-flash"  # used from week 11 on, to answer
+    chat_model: str = "gemini-3.8-flash"  # writes the answers (POST /ask)
+    chat_temperature: float = Field(default=0.1, ge=0, le=2)  # low: precision over variety
     # Available until at least May 2028. Do not swap in gemini-embedding-2 without
     # re-embedding everything: its vectors live in a different space.
     embedding_model: str = "gemini-embedding-001"

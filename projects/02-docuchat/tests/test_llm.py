@@ -1,5 +1,6 @@
-"""app.llm.embed with a fake OpenAI client: no key, no network."""
+"""app.llm.embed and app.llm.chat with fake OpenAI clients: no key, no network."""
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,7 +10,7 @@ from conftest import FakeOpenAIClient, api_error
 
 from app import llm
 from app.config import EMBEDDING_DIM
-from app.llm import RETRY_DELAYS_SECONDS, EmbeddingError, embed
+from app.llm import RETRY_DELAYS_SECONDS, ChatError, EmbeddingError, chat, embed
 
 
 class Sleeps:
@@ -127,3 +128,78 @@ def test_real_client_has_sdk_retries_off() -> None:
     client = llm.get_client()
     assert client.max_retries == 0
     assert str(client.base_url) == llm.GEMINI_BASE_URL
+
+
+# ---- chat
+
+
+class FakeChatClient:
+    """Same shape as `client.chat.completions.create(...)`, scripted errors first."""
+
+    def __init__(
+        self,
+        content: str | None = "  An answer [1].  ",
+        finish_reason: str = "stop",
+        errors: list[Exception] | None = None,
+        no_choices: bool = False,
+    ):
+        self.content = content
+        self.finish_reason = finish_reason
+        self.errors = list(errors or [])
+        self.no_choices = no_choices
+        self.calls: list[dict] = []
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kwargs) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if self.errors:
+            raise self.errors.pop(0)
+        if self.no_choices:
+            return SimpleNamespace(choices=[])
+        message = SimpleNamespace(content=self.content)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)]
+        )
+
+
+def test_chat_returns_the_stripped_answer_of_the_configured_model() -> None:
+    client = FakeChatClient()
+    assert chat("system rules", "the question", client=client) == "An answer [1]."
+    assert client.calls == [
+        {
+            "model": "gemini-3.8-flash",
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": "system rules"},
+                {"role": "user", "content": "the question"},
+            ],
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("client", "message"),
+    [
+        (FakeChatClient(content=None), "empty answer"),
+        (FakeChatClient(content="   "), "empty answer"),
+        (FakeChatClient(finish_reason="length"), "cut (finish_reason=length)"),
+        (FakeChatClient(no_choices=True), "no choices"),
+    ],
+)
+def test_chat_rejects_empty_or_cut_answers(client: FakeChatClient, message: str) -> None:
+    with pytest.raises(ChatError, match=re.escape(message)):
+        chat("s", "u", client=client)
+
+
+def test_chat_retries_transient_errors() -> None:
+    client = FakeChatClient(errors=[api_error(503), api_error(429)])
+    sleeps = Sleeps()
+    assert chat("s", "u", client=client, sleep=sleeps) == "An answer [1]."
+    assert sleeps.delays == list(RETRY_DELAYS_SECONDS[:2])
+
+
+def test_chat_does_not_retry_a_bad_request() -> None:
+    client = FakeChatClient(errors=[api_error(400)])
+    with pytest.raises(openai.APIStatusError):
+        chat("s", "u", client=client, sleep=Sleeps())
+    assert len(client.calls) == 1
