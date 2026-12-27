@@ -120,21 +120,27 @@ def test_too_large_upload_is_413(client: TestClient, monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.parametrize(
-    ("error", "status"),
+    ("error", "status", "detail"),
     [
-        (api_error(429), 503),
-        (api_error(503), 503),
-        (api_error(400), 502),
-        (EmbeddingError("Asked for 3 embeddings, got 2"), 502),
+        (api_error(429), 503, "The AI service (Gemini) is busy. Try again in a minute."),
+        (api_error(503), 503, "The AI service (Gemini) is busy. Try again in a minute."),
+        (api_error(400), 502, "The AI service (Gemini) failed"),
+        (
+            EmbeddingError("Asked for 3 embeddings, got 2"),
+            502,
+            "The embeddings service sent an invalid response",
+        ),
     ],
 )
-def test_embedding_failures_save_nothing(client: TestClient, error: Exception, status: int) -> None:
+def test_embedding_failures_save_nothing(
+    client: TestClient, error: Exception, status: int, detail: str
+) -> None:
     app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(error=error)
     response = client.post(
         "/documents", files={"file": ("paper.pdf", make_pdf(TRANSFORMER_PDF), "application/pdf")}
     )
     assert response.status_code == status
-    assert "embeddings service" in response.json()["detail"]
+    assert response.json() == {"detail": detail}
     assert client.get("/documents").json() == []
 
 

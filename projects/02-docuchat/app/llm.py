@@ -1,10 +1,10 @@
-"""Gemini through the OpenAI SDK: embeddings, in batches, validated and retried."""
+"""Gemini through the OpenAI SDK: embeddings and chat, validated and retried."""
 
 import logging
 import time
 from collections.abc import Callable, Sequence
 from functools import lru_cache
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 import numpy as np
 from openai import APIConnectionError, APIStatusError, OpenAI
@@ -33,6 +33,19 @@ class EmbeddingError(RuntimeError):
     """The embeddings API answered, but not with what we asked for."""
 
 
+class ChatModel(Protocol):
+    """Anything that answers a system + user prompt with text. Injected like Embedder."""
+
+    def __call__(self, system: str, user: str) -> str: ...
+
+
+class ChatError(RuntimeError):
+    """The chat API answered, but with no text or with a cut answer."""
+
+
+T = TypeVar("T")
+
+
 @lru_cache
 def get_client() -> OpenAI:
     settings = get_settings()
@@ -56,25 +69,48 @@ def _retry_delay(exc: Exception, attempt: int) -> float:
     return RETRY_DELAYS_SECONDS[attempt - 1]
 
 
+def is_daily_quota(exc: Exception) -> bool:
+    """A 429 for the per-day quota (free tier: as few as 20 chat requests a day per
+    model). Unlike the per-minute limit, waiting a minute does not fix it."""
+    if not isinstance(exc, APIStatusError) or exc.status_code != 429:
+        return False
+    return "PerDay" in f"{exc.body} {exc.message}"
+
+
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, APIStatusError):
-        return exc.status_code in RETRYABLE_STATUS
+        return exc.status_code in RETRYABLE_STATUS and not is_daily_quota(exc)
     return isinstance(exc, APIConnectionError)  # includes timeouts
 
 
-def _create_with_retry(
-    client: Any, model: str, texts: list[str], sleep: Callable[[float], None]
-) -> Any:
+def _with_retry(
+    call: Callable[[], T],
+    what: str,
+    sleep: Callable[[float], None],
+    *,
+    budget_seconds: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> T:
+    """Run `call`, retrying transient API errors (429, 5xx, no connection) with backoff.
+
+    With `budget_seconds`, gives up as soon as the next wait would go past it, so a
+    caller waiting on an HTTP request gets an error in time instead of minutes later.
+    """
+    start = clock()
     max_attempts = len(RETRY_DELAYS_SECONDS) + 1
     for attempt in range(1, max_attempts + 1):
         try:
-            return client.embeddings.create(model=model, input=texts, dimensions=EMBEDDING_DIM)
+            return call()
         except (APIStatusError, APIConnectionError) as exc:
             if not _is_retryable(exc) or attempt == max_attempts:
                 raise
             delay = _retry_delay(exc, attempt)
+            if budget_seconds is not None and clock() - start + delay > budget_seconds:
+                logger.warning("%s API failed again; out of time budget, giving up", what)
+                raise
             logger.warning(
-                "Embeddings API failed (%s), attempt %s/%s, retrying in %.0f s",
+                "%s API failed (%s), attempt %s/%s, retrying in %.0f s",
+                what,
                 getattr(exc, "status_code", type(exc).__name__),
                 attempt,
                 max_attempts,
@@ -125,6 +161,56 @@ def embed(
     vectors: list[np.ndarray] = []
     for start in range(0, len(texts), size):
         batch = texts[start : start + size]
-        response = _create_with_retry(client, settings.embedding_model, batch, sleep)
+        response = _with_retry(
+            lambda batch=batch: client.embeddings.create(
+                model=settings.embedding_model, input=batch, dimensions=EMBEDDING_DIM
+            ),
+            "Embeddings",
+            sleep,
+        )
         vectors.extend(_to_unit_vectors(list(response.data), expected=len(batch)))
     return vectors
+
+
+def chat(
+    system: str,
+    user: str,
+    *,
+    client: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> str:
+    """The model's answer to one system + user prompt, stripped.
+
+    Uses one fixed model (no fallbacks), so eval numbers stay comparable. Each attempt
+    waits at most `chat_timeout_seconds`, and no retry starts after `chat_budget_seconds`:
+    someone is waiting on the other side of POST /ask. Raises ChatError if the answer
+    is empty or was cut (finish_reason other than "stop"): half an answer with half
+    its citations is worse than an error.
+    """
+    settings = get_settings()
+    client = client or get_client()
+    response = _with_retry(
+        lambda: client.chat.completions.create(
+            model=settings.chat_model,
+            temperature=settings.chat_temperature,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            timeout=settings.chat_timeout_seconds,
+        ),
+        "Chat",
+        sleep,
+        budget_seconds=settings.chat_budget_seconds,
+        clock=clock,
+    )
+    if not response.choices:
+        raise ChatError("The chat API returned no choices")
+    choice = response.choices[0]
+    text = (choice.message.content or "").strip()
+    if not text:
+        raise ChatError("The chat API returned an empty answer")
+    if choice.finish_reason != "stop":
+        raise ChatError(f"The answer was cut (finish_reason={choice.finish_reason})")
+    return text

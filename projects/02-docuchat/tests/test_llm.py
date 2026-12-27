@@ -1,15 +1,16 @@
-"""app.llm.embed with a fake OpenAI client: no key, no network."""
+"""app.llm.embed and app.llm.chat with fake OpenAI clients: no key, no network."""
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
 import openai
 import pytest
-from conftest import FakeOpenAIClient, api_error
+from conftest import DAILY_QUOTA_BODY, FakeOpenAIClient, api_error
 
 from app import llm
 from app.config import EMBEDDING_DIM
-from app.llm import RETRY_DELAYS_SECONDS, EmbeddingError, embed
+from app.llm import RETRY_DELAYS_SECONDS, ChatError, EmbeddingError, chat, embed
 
 
 class Sleeps:
@@ -127,3 +128,139 @@ def test_real_client_has_sdk_retries_off() -> None:
     client = llm.get_client()
     assert client.max_retries == 0
     assert str(client.base_url) == llm.GEMINI_BASE_URL
+
+
+# ---- chat
+
+
+class FakeChatClient:
+    """Same shape as `client.chat.completions.create(...)`, scripted errors first."""
+
+    def __init__(
+        self,
+        content: str | None = "  An answer [1].  ",
+        finish_reason: str = "stop",
+        errors: list[Exception] | None = None,
+        no_choices: bool = False,
+    ):
+        self.content = content
+        self.finish_reason = finish_reason
+        self.errors = list(errors or [])
+        self.no_choices = no_choices
+        self.calls: list[dict] = []
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kwargs) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if self.errors:
+            raise self.errors.pop(0)
+        if self.no_choices:
+            return SimpleNamespace(choices=[])
+        message = SimpleNamespace(content=self.content)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)]
+        )
+
+
+def test_chat_returns_the_stripped_answer_of_the_configured_model() -> None:
+    client = FakeChatClient()
+    assert chat("system rules", "the question", client=client) == "An answer [1]."
+    assert client.calls == [
+        {
+            "model": "gemini-3.8-flash",
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": "system rules"},
+                {"role": "user", "content": "the question"},
+            ],
+            "timeout": 30.0,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("client", "message"),
+    [
+        (FakeChatClient(content=None), "empty answer"),
+        (FakeChatClient(content="   "), "empty answer"),
+        (FakeChatClient(finish_reason="length"), "cut (finish_reason=length)"),
+        (FakeChatClient(no_choices=True), "no choices"),
+    ],
+)
+def test_chat_rejects_empty_or_cut_answers(client: FakeChatClient, message: str) -> None:
+    with pytest.raises(ChatError, match=re.escape(message)):
+        chat("s", "u", client=client)
+
+
+def test_chat_retries_transient_errors() -> None:
+    client = FakeChatClient(errors=[api_error(503), api_error(429)])
+    sleeps = Sleeps()
+    assert chat("s", "u", client=client, sleep=sleeps) == "An answer [1]."
+    assert sleeps.delays == list(RETRY_DELAYS_SECONDS[:2])
+
+
+def test_chat_does_not_retry_a_bad_request() -> None:
+    client = FakeChatClient(errors=[api_error(400)])
+    with pytest.raises(openai.APIStatusError):
+        chat("s", "u", client=client, sleep=Sleeps())
+    assert len(client.calls) == 1
+
+
+class SlowClock:
+    """A fake clock: sleeping and every API call move it forward."""
+
+    def __init__(self, seconds_per_call: float):
+        self.now = 0.0
+        self.seconds_per_call = seconds_per_call
+        self.delays: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.delays.append(seconds)
+        self.now += seconds
+
+
+def test_chat_gives_up_when_the_time_budget_runs_out() -> None:
+    # Every call times out after 30 s. Budget 90 s: calls end at 30, 62 and 96 s, and
+    # waiting 8 s more would pass 90, so the third failure is the last one.
+    clock = SlowClock(seconds_per_call=30.0)
+    timeout = openai.APITimeoutError(request=api_error(500).request)
+    client = FakeChatClient(errors=[timeout] * 6)
+    original_create = client.create
+
+    def slow_create(**kwargs):
+        clock.now += clock.seconds_per_call
+        return original_create(**kwargs)
+
+    client.create = slow_create
+    with pytest.raises(openai.APITimeoutError):
+        chat("s", "u", client=client, sleep=clock.sleep, clock=clock)
+    assert len(client.calls) == 3
+    assert clock.delays == [2.0, 4.0]
+    assert clock.now <= 96.0
+
+
+def test_embeddings_have_no_time_budget() -> None:
+    # Uploads wait for the per-minute quota: all retries are used.
+    client = FakeOpenAIClient(errors=[api_error(429)] * len(RETRY_DELAYS_SECONDS))
+    sleeps = Sleeps()
+    assert len(embed(["a"], client=client, sleep=sleeps)) == 1
+    assert sleeps.delays == list(RETRY_DELAYS_SECONDS)
+
+
+def test_daily_quota_is_not_retried() -> None:
+    # Found in the real eval: 20 requests a day per model. Waiting a minute is useless.
+    client = FakeChatClient(errors=[api_error(429, body=DAILY_QUOTA_BODY)])
+    sleeps = Sleeps()
+    with pytest.raises(openai.APIStatusError):
+        chat("s", "u", client=client, sleep=sleeps)
+    assert len(client.calls) == 1
+    assert sleeps.delays == []
+
+
+def test_per_minute_429_is_still_retried() -> None:
+    assert not llm.is_daily_quota(api_error(429))
+    assert llm.is_daily_quota(api_error(429, body=DAILY_QUOTA_BODY))
+    assert not llm.is_daily_quota(api_error(503, body=DAILY_QUOTA_BODY))

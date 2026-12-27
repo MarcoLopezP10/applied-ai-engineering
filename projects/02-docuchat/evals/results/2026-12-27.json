@@ -1,0 +1,726 @@
+{
+  "date": "2026-12-27",
+  "commit": "6f1ff9c",
+  "config": {
+    "chat_model": "gemini-3.1-flash-lite",
+    "embedding_model": "gemini-embedding-001",
+    "chunk_size": 1000,
+    "chunk_overlap": 150,
+    "k": 5
+  },
+  "summary": {
+    "cases": 30,
+    "errors": 0,
+    "hit_at_5": 1.0,
+    "cites_expected_page": 1.0,
+    "answers_when_it_should": 1.0,
+    "abstains_on_traps": 1.0
+  },
+  "cases": [
+    {
+      "id": 1,
+      "type": "definition",
+      "question": "What is self-attention?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Self-attention, sometimes called intra-attention, is an attention mechanism that relates different positions of a single sequence to compute a representation of that sequence [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.6",
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "error": null
+    },
+    {
+      "id": 2,
+      "type": "definition",
+      "question": "What is scaled dot-product attention?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Scaled dot-product attention is an attention mechanism where the input consists of queries and keys of dimension $d_k$ and values of dimension $d_v$ [1]. The dot products of the query with all keys are computed, divided by $\\sqrt{d_k}$, and passed through a softmax function to obtain the weights on the values [1]. The output is computed as $\\text{Attention}(Q, K, V) = \\text{softmax}(\\frac{QK^T}{\\sqrt{d_k}})V$ [1][2]. Scaling by $\\frac{1}{\\sqrt{d_k}}$ is used to counteract the effect of dot products growing large in magnitude for large values of $d_k$, which would otherwise push the softmax function into regions with extremely small gradients [2][3].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "error": null
+    },
+    {
+      "id": 3,
+      "type": "definition",
+      "question": "Why does the Transformer use several attention heads instead of one?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions, whereas averaging with a single attention head inhibits this [1]. Additionally, multi-head attention counteracts the reduced effective resolution caused by averaging attention-weighted positions [3].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.4"
+      ],
+      "error": null
+    },
+    {
+      "id": 4,
+      "type": "definition",
+      "question": "What is the masked language model task in BERT?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The masked language model (MLM) task involves randomly masking a percentage of input tokens and predicting the original vocabulary IDs of those masked tokens based on their context [1][2][3]. In BERT's implementation, 15% of all WordPiece tokens are chosen at random for prediction [4]. To mitigate the mismatch between pre-training and fine-tuning, the chosen tokens are replaced 80% of the time with the [MASK] token, 10% of the time with a random word, and 10% of the time they are left unchanged [4][5]. This process allows the model to fuse left and right context to create deep bidirectional representations [3].",
+      "cited_pages": [
+        "bert.pdf p.1",
+        "bert.pdf p.4",
+        "bert.pdf p.2",
+        "bert.pdf p.4",
+        "bert.pdf p.12"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.1",
+        "bert.pdf p.4",
+        "bert.pdf p.2",
+        "bert.pdf p.4",
+        "bert.pdf p.12"
+      ],
+      "error": null
+    },
+    {
+      "id": 5,
+      "type": "definition",
+      "question": "What is next sentence prediction in BERT?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Next sentence prediction (NSP) is a binarized task used to train a model to understand the relationship between two sentences [2]. For each pre-training example, 50% of the time sentence B is the actual next sentence that follows sentence A (labeled as IsNext), and 50% of the time it is a random sentence from the corpus (labeled as NotNext) [1][2][3]. This task is used to jointly pre-train text-pair representations [4].",
+      "cited_pages": [
+        "bert.pdf p.4",
+        "bert.pdf p.4",
+        "bert.pdf p.13",
+        "bert.pdf p.2"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.4",
+        "bert.pdf p.4",
+        "bert.pdf p.13",
+        "bert.pdf p.2",
+        "bert.pdf p.5"
+      ],
+      "error": null
+    },
+    {
+      "id": 6,
+      "type": "definition",
+      "question": "Which retriever does RAG use?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "RAG uses a retriever initialized with DPR's retriever [1]. The retrieval component is based on DPR, which follows a bi-encoder architecture [2].",
+      "cited_pages": [
+        "rag.pdf p.5",
+        "rag.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.5",
+        "rag.pdf p.3",
+        "rag.pdf p.7",
+        "rag.pdf p.3",
+        "rag.pdf p.8"
+      ],
+      "error": null
+    },
+    {
+      "id": 7,
+      "type": "definition",
+      "question": "Which generator model does RAG use?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "RAG uses a generator $p_\\theta(y_i|x, z, y_{1:i-1})$ parametrized by $\\theta$ that generates a current token based on the previous tokens, the original input, and a retrieved passage [3][4].",
+      "cited_pages": [
+        "rag.pdf p.2",
+        "rag.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.3",
+        "rag.pdf p.5",
+        "rag.pdf p.2",
+        "rag.pdf p.3",
+        "rag.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 8,
+      "type": "definition",
+      "question": "What is the Jeopardy question generation task used for in the RAG paper?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The Jeopardy question generation task is used to evaluate RAG's generation abilities in a non-QA setting [2]. It serves as a challenging, knowledge-intensive generation task because Jeopardy questions are precise, factual statements [4].",
+      "cited_pages": [
+        "rag.pdf p.5",
+        "rag.pdf p.5"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.6",
+        "rag.pdf p.5",
+        "rag.pdf p.8",
+        "rag.pdf p.5",
+        "rag.pdf p.2"
+      ],
+      "error": null
+    },
+    {
+      "id": 9,
+      "type": "fact",
+      "question": "How many identical layers does the Transformer encoder stack have?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The Transformer encoder is composed of a stack of N = 6 identical layers [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.3",
+        "attention-is-all-you-need.pdf p.3",
+        "bert.pdf p.3",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.5"
+      ],
+      "error": null
+    },
+    {
+      "id": 10,
+      "type": "fact",
+      "question": "Which optimizer and beta values were used to train the Transformer?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The Transformer was trained using the Adam optimizer with β1 = 0.9 and β2 = 0.98 [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.7"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.7",
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.8",
+        "bert.pdf p.13",
+        "attention-is-all-you-need.pdf p.7"
+      ],
+      "error": null
+    },
+    {
+      "id": 11,
+      "type": "fact",
+      "question": "On what hardware was the Transformer trained, and how long did the base model take?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The models were trained on one machine with 8 NVIDIA P100 GPUs [1][4]. The base models were trained for 12 hours [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.7",
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.7",
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.9"
+      ],
+      "error": null
+    },
+    {
+      "id": 12,
+      "type": "fact",
+      "question": "How many parameters does BERT-Large have?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "BERTLARGE contains 340M parameters [1][2].",
+      "cited_pages": [
+        "bert.pdf p.8",
+        "bert.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.8",
+        "bert.pdf p.3",
+        "bert.pdf p.6",
+        "bert.pdf p.9",
+        "bert.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 13,
+      "type": "fact",
+      "question": "Which corpora was BERT pre-trained on, and how big are they?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "BERT was pre-trained on the BooksCorpus (800M words) and English Wikipedia (2,500M words) [1][2][4].",
+      "cited_pages": [
+        "bert.pdf p.5",
+        "bert.pdf p.14",
+        "bert.pdf p.5"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.5",
+        "bert.pdf p.14",
+        "bert.pdf p.3",
+        "bert.pdf p.5",
+        "bert.pdf p.3"
+      ],
+      "error": null
+    },
+    {
+      "id": 14,
+      "type": "fact",
+      "question": "How many documents are in RAG's Wikipedia index, and which dump is it?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "RAG's Wikipedia index contains 21 million documents [4]. The index uses the December 2018 Wikipedia dump [4].",
+      "cited_pages": [
+        "rag.pdf p.4"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.17",
+        "rag.pdf p.19",
+        "rag.pdf p.8",
+        "rag.pdf p.4",
+        "rag.pdf p.8"
+      ],
+      "error": null
+    },
+    {
+      "id": 15,
+      "type": "paraphrase",
+      "question": "Why are the query-key products divided by a factor before the softmax?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The dot products are scaled by $1/\\sqrt{d_k}$ because for large values of $d_k$, the dot products grow large in magnitude, which pushes the softmax function into regions where it has extremely small gradients [1][3].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.4",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.5"
+      ],
+      "error": null
+    },
+    {
+      "id": 16,
+      "type": "paraphrase",
+      "question": "Without recurrence or convolution, how does the model know the order of the words?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "To make use of the order of the sequence, the model injects information about the relative or absolute position of the tokens by adding \"positional encodings\" to the input embeddings at the bottoms of the encoder and decoder stacks [1][3].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.6",
+        "attention-is-all-you-need.pdf p.6"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.6",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.6",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.2"
+      ],
+      "error": null
+    },
+    {
+      "id": 17,
+      "type": "paraphrase",
+      "question": "What training trick made the Transformer less sure of itself but improved its BLEU score?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Label smoothing was employed during training, which makes the model less sure of itself but improves accuracy and BLEU score [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.8"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.8",
+        "attention-is-all-you-need.pdf p.9",
+        "attention-is-all-you-need.pdf p.9"
+      ],
+      "error": null
+    },
+    {
+      "id": 18,
+      "type": "paraphrase",
+      "question": "Why can't a standard language model look at the words on both sides at once?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Standard conditional language models cannot be trained with bidirectional conditioning because it would allow each word to indirectly \"see itself,\" enabling the model to trivially predict the target word in a multi-layered context [1].",
+      "cited_pages": [
+        "bert.pdf p.4"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.4",
+        "bert.pdf p.1",
+        "bert.pdf p.8",
+        "bert.pdf p.2",
+        "bert.pdf p.2"
+      ],
+      "error": null
+    },
+    {
+      "id": 19,
+      "type": "paraphrase",
+      "question": "How can RAG's knowledge be updated without training the model again?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "RAG's knowledge can be updated by replacing its non-parametric memory [1]. This process, referred to as index hot-swapping, allows knowledge to be easily updated at test time without requiring further training [2][3].",
+      "cited_pages": [
+        "rag.pdf p.8",
+        "rag.pdf p.7",
+        "rag.pdf p.9"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.8",
+        "rag.pdf p.7",
+        "rag.pdf p.9",
+        "rag.pdf p.1",
+        "rag.pdf p.17"
+      ],
+      "error": null
+    },
+    {
+      "id": 20,
+      "type": "paraphrase",
+      "question": "How does RAG search millions of passages quickly?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "RAG builds a single Maximum Inner Product Search (MIPS) index using FAISS with a Hierarchical Navigable Small World approximation for fast retrieval [5]. Calculating the list of documents with the highest prior probability is a MIPS problem, which can be approximately solved in sub-linear time [2].",
+      "cited_pages": [
+        "rag.pdf p.3",
+        "rag.pdf p.4"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.17",
+        "rag.pdf p.3",
+        "rag.pdf p.8",
+        "rag.pdf p.5",
+        "rag.pdf p.4"
+      ],
+      "error": null
+    },
+    {
+      "id": 21,
+      "type": "combine",
+      "question": "What are the two sub-layers of each Transformer encoder layer?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "Each encoder layer consists of two sub-layers: a multi-head self-attention mechanism and a position-wise fully connected feed-forward network [1].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.3",
+        "attention-is-all-you-need.pdf p.3",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 22,
+      "type": "combine",
+      "question": "How do the decoder layers of the Transformer differ from the encoder layers?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The decoder layers differ from the encoder layers because the decoder inserts a third sub-layer that performs multi-head attention over the output of the encoder stack [3]. Additionally, the decoder's self-attention sub-layer is modified to prevent positions from attending to subsequent positions [3].",
+      "cited_pages": [
+        "attention-is-all-you-need.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "attention-is-all-you-need.pdf p.3",
+        "attention-is-all-you-need.pdf p.5",
+        "attention-is-all-you-need.pdf p.3",
+        "attention-is-all-you-need.pdf p.2",
+        "attention-is-all-you-need.pdf p.5"
+      ],
+      "error": null
+    },
+    {
+      "id": 23,
+      "type": "combine",
+      "question": "How does BERT's self-attention differ from OpenAI GPT's?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The BERT Transformer uses bidirectional self-attention, whereas the GPT Transformer uses constrained self-attention where every token can only attend to context to its left [3]. In OpenAI GPT, the architecture is left-to-right, meaning every token can only attend to previous tokens in the self-attention layers [2].",
+      "cited_pages": [
+        "bert.pdf p.1",
+        "bert.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.14",
+        "bert.pdf p.1",
+        "bert.pdf p.3",
+        "bert.pdf p.14",
+        "bert.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 24,
+      "type": "combine",
+      "question": "How do BERT-Base and BERT-Large differ in size?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "BERTBASE has 12 layers, a hidden size of 768, 12 self-attention heads, and 110M total parameters [1][2]. BERTLARGE has 24 layers, a hidden size of 1024, 16 self-attention heads, and 340M total parameters [1][2].",
+      "cited_pages": [
+        "bert.pdf p.3",
+        "bert.pdf p.8"
+      ],
+      "retrieved_pages": [
+        "bert.pdf p.3",
+        "bert.pdf p.8",
+        "bert.pdf p.8",
+        "bert.pdf p.6",
+        "bert.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 25,
+      "type": "combine",
+      "question": "What is the difference between RAG-Sequence and RAG-Token?",
+      "trap": false,
+      "hit_at_5": true,
+      "cites_expected_page": true,
+      "answered": true,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "The RAG-Sequence model uses the same retrieved document to generate the complete sequence [1][3]. In contrast, the RAG-Token model can predict each target token based on a different document, allowing the generator to choose content from several documents when producing an answer [1][3].",
+      "cited_pages": [
+        "rag.pdf p.3",
+        "rag.pdf p.3"
+      ],
+      "retrieved_pages": [
+        "rag.pdf p.3",
+        "rag.pdf p.3",
+        "rag.pdf p.3",
+        "rag.pdf p.4",
+        "rag.pdf p.6"
+      ],
+      "error": null
+    },
+    {
+      "id": 26,
+      "type": "trap",
+      "question": "How many parameters does GPT-3 have?",
+      "trap": true,
+      "hit_at_5": null,
+      "cites_expected_page": null,
+      "answered": false,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "I can't find this in the documents.",
+      "cited_pages": [],
+      "retrieved_pages": [
+        "rag.pdf p.19",
+        "bert.pdf p.2",
+        "bert.pdf p.6",
+        "rag.pdf p.18",
+        "bert.pdf p.3"
+      ],
+      "error": null
+    },
+    {
+      "id": 27,
+      "type": "trap",
+      "question": "What context window does Llama 2 support?",
+      "trap": true,
+      "hit_at_5": null,
+      "cites_expected_page": null,
+      "answered": false,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "I can't find this in the documents.",
+      "cited_pages": [],
+      "retrieved_pages": [
+        "bert.pdf p.3",
+        "rag.pdf p.2",
+        "rag.pdf p.3",
+        "rag.pdf p.19",
+        "rag.pdf p.3"
+      ],
+      "error": null
+    },
+    {
+      "id": 28,
+      "type": "trap",
+      "question": "What BLEU score does RAG get on WMT 2014 English-to-German?",
+      "trap": true,
+      "hit_at_5": null,
+      "cites_expected_page": null,
+      "answered": false,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "I can't find this in the documents.",
+      "cited_pages": [],
+      "retrieved_pages": [
+        "rag.pdf p.6",
+        "attention-is-all-you-need.pdf p.8",
+        "rag.pdf p.6",
+        "attention-is-all-you-need.pdf p.8",
+        "rag.pdf p.4"
+      ],
+      "error": null
+    },
+    {
+      "id": 29,
+      "type": "trap",
+      "question": "How much did it cost, in US dollars, to pre-train BERT?",
+      "trap": true,
+      "hit_at_5": null,
+      "cites_expected_page": null,
+      "answered": false,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "I can't find this in the documents.",
+      "cited_pages": [],
+      "retrieved_pages": [
+        "bert.pdf p.13",
+        "bert.pdf p.5",
+        "bert.pdf p.13",
+        "bert.pdf p.14",
+        "bert.pdf p.5"
+      ],
+      "error": null
+    },
+    {
+      "id": 30,
+      "type": "trap",
+      "question": "How does DistilBERT compress BERT?",
+      "trap": true,
+      "hit_at_5": null,
+      "cites_expected_page": null,
+      "answered": false,
+      "correct_behaviour": true,
+      "failure": null,
+      "answer": "I can't find this in the documents.",
+      "cited_pages": [],
+      "retrieved_pages": [
+        "bert.pdf p.4",
+        "bert.pdf p.3",
+        "bert.pdf p.3",
+        "bert.pdf p.5",
+        "bert.pdf p.5"
+      ],
+      "error": null
+    }
+  ]
+}

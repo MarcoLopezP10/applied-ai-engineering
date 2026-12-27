@@ -4,6 +4,23 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 11 · 4–10 ene 2027 (hecha el 27 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - DocuChat `POST /ask`: el LLM responde solo con los 5 fragmentos numerados y cita `[n]`; si no está, responde `NOT_FOUND` y la API dice "I can't find this in the documents."
+    - 10 preguntas a mano: 8/8 correctas con la página correcta y 2/2 trampas en las que se abstiene
+    - Golden set de 30 preguntas sobre 3 papers (5 trampas) y eval v0: hit@5 25/25, cita la página 25/25, responde 25/25, se abstiene en 5/5 trampas
+    - Revisión a mano: 18 respuestas completas, 6 a las que les falta un detalle y 1 que no responde (el generador de RAG) aunque las métricas la dan por buena
+    - 137 tests en DocuChat
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+    - `gemini-3.8-flash` estuvo caído (503 y timeouts). Un `/ask` atascado tardaba ~7 min en dar error; ahora hay un timeout de 30 s por intento y no se empieza ningún reintento pasados 90 s (~2 min como máximo)
+    - La cuota gratuita de `gemini-3.6-flash` es de 20 peticiones al día: no da para un eval de 30. El eval se hizo con `gemini-3.1-flash-lite` y el resultado guarda el modelo
+    - El 100 % dice que el golden set es fácil, no que el sistema sea bueno. Las métricas por página no miden si la respuesta es correcta: eso es la semana 12
+
+---
+
 ## Semana 10 · 28 dic 2026 – 3 ene 2027 (hecha el 23 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:

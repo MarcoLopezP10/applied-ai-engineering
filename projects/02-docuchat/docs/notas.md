@@ -96,3 +96,44 @@ The guide's `EXPLAIN` checks `SELECT id FROM chunks ORDER BY ...`. The app also 
 - `gemini-embedding-001` at 768 dimensions returned a vector of norm 0.58 (not normalized) and `index: None` for the first item. `app/llm.py` normalizes and only sorts by `index` when every item has one.
 - 7 of 8 questions had the answer page in the top 3. A vague question ("Which document collection does RAG retrieve from?") missed it.
 - A `.env` bug that tests did not catch: `find_dotenv` stops at the nearest `.env`, and `projects/.env` (an old file with Postgres variables) hid the key in the repo root `.env`. `app/config.py::env_files` now loads every `.env` from the current folder up, nearest wins per variable, with a test for this case.
+
+## Week 11: cited answers and the first eval
+
+### Ten questions by hand (`POST /ask`, `gemini-3.6-flash`, k = 5)
+
+| Question | Found | Cited pages | Correct |
+|---|:---:|---|:---:|
+| How many layers does the Transformer encoder have? | yes | attention p3 | yes |
+| Which optimizer was used to train the Transformer? | yes | attention p7 | yes |
+| What are the two pre-training tasks of BERT? | yes | bert p2, p4 | yes |
+| Which corpora was BERT pre-trained on? | yes | bert p5, p14 | yes |
+| Which retriever does RAG use? | yes | rag p3, p5 | yes |
+| Why do they shrink the dot products before applying the softmax? | yes | attention p4 | yes |
+| How does the Transformer know the order of the words if it has no recurrence? | yes | attention p6 | yes |
+| In the RAG paper, what plays the role of the non-parametric memory? | yes | rag p2, p1 | yes |
+| Who won the 2010 FIFA World Cup? (trap) | no | – | yes, abstained |
+| What BLEU score does GPT-4 get on WMT 2014 English-to-German? (trap) | no | – | yes, abstained |
+
+No answer added a fact that is not in the papers. Latency was 11 to 82 s per question: the log showed 6 timeouts and 3 503s that day, all recovered by the retries.
+
+### Eval v0 (2026-12-27, `gemini-3.1-flash-lite`)
+
+hit@5 25/25, cites_expected_page 25/25, answers_when_it_should 25/25, abstains_on_traps 5/5, 0 API errors, under 3 minutes.
+
+Failure classification. The script marks a failure as *search* (page not retrieved), *generation* (retrieved but not cited, or an abstention) or *error* (API). It found none. Reading the answers by hand:
+
+| Case | Problem | Type |
+|---|---|---|
+| 7 "Which generator model does RAG use?" | Answers with the formula of the generator, never says BART-large. BART was in chunks 3 and 5 | generation, missed by the metrics |
+| 6, 10, 11, 14, 16, 17 | Correct but leave out one detail of the expected answer (BERT-base encoders, epsilon, 100k steps, 100-word chunks, sine and cosine, value 0.1) | partial, not a failure for a user |
+| – | No case where the golden set itself was wrong | golden set |
+
+What this means: the page metrics are a floor (the system finds and cites the right place), not a measure of answer quality. The golden set is too easy to separate good from very good.
+
+### Gemini that day
+
+- `gemini-3.8-flash` (the default): 503 "high demand" and timeouts for hours.
+- `gemini-3.6-flash`: worked, then 429 with quota `generate_content_free_tier_requests`, **limit 20 per day**. A 30-question eval cannot run on it in one day on the free tier.
+- `gemini-3.1-flash-lite`: answered every question with two timeouts in the whole run.
+- Before the fixes, a stuck `/ask` took about 7 minutes to return a 503 (SDK timeout 60 s × 6 attempts + 62 s of waits). Now each attempt waits 30 s and no retry starts after 90 s (about 2 minutes worst case); the eval allows 300 s because nobody is waiting on it.
+- A daily-quota 429 is not retried: waiting a minute does not help. `/ask` says "daily quota is used up, try tomorrow" instead of "try again in a minute".
