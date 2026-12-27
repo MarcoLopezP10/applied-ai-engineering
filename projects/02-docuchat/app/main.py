@@ -1,4 +1,4 @@
-"""DocuChat API: upload PDFs and search them by meaning."""
+"""DocuChat API: upload PDFs, search them by meaning and ask questions with cited answers."""
 
 import logging
 from collections.abc import AsyncIterator, Iterator
@@ -9,14 +9,15 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from openai import APIConnectionError, APIStatusError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import Chunk, Document, init_db, make_engine, make_session_factory
+from app.generate import AskResponse, answer
 from app.ingest import InvalidPDFError, NoTextError, ingest_pdf
-from app.llm import Embedder, EmbeddingError, embed
+from app.llm import ChatError, ChatModel, Embedder, EmbeddingError, chat, embed
 from app.retrieval import SearchHit, search
 
 logger = logging.getLogger(__name__)
@@ -35,8 +36,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="DocuChat",
-    description="Upload PDFs and search them by meaning. Every result says its page.",
-    version="0.1.0",
+    description=(
+        "Upload PDFs, search them by meaning and ask questions. "
+        "Every result and every answer says its page."
+    ),
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -54,12 +58,22 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
+class AskRequest(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+    k: int = Field(default=5, ge=1, le=10, description="How many chunks the model sees")
+
+
 def get_embedder() -> Embedder:
     return embed
 
 
+def get_chat_model() -> ChatModel:
+    return chat
+
+
 SessionDep = Annotated[Session, Depends(get_session)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+ChatDep = Annotated[ChatModel, Depends(get_chat_model)]
 
 
 @app.exception_handler(EmbeddingError)
@@ -70,22 +84,31 @@ def embedding_error(request: Request, exc: EmbeddingError) -> JSONResponse:
     )
 
 
+@app.exception_handler(ChatError)
+def chat_error(request: Request, exc: ChatError) -> JSONResponse:
+    logger.error("Invalid chat response: %s", exc)
+    return JSONResponse(
+        status_code=502, content={"detail": "The language model sent an invalid answer"}
+    )
+
+
+# The same SDK errors come from the embeddings and the chat API: one message for both.
 @app.exception_handler(APIStatusError)
-def embedding_api_error(request: Request, exc: APIStatusError) -> JSONResponse:
-    logger.error("Embeddings API error %s: %s", exc.status_code, exc)
+def gemini_api_error(request: Request, exc: APIStatusError) -> JSONResponse:
+    logger.error("Gemini API error %s: %s", exc.status_code, exc)
     if exc.status_code in (429, 503):
         return JSONResponse(
             status_code=503,
-            content={"detail": "The embeddings service is busy. Try again in a minute."},
+            content={"detail": "The AI service (Gemini) is busy. Try again in a minute."},
         )
-    return JSONResponse(status_code=502, content={"detail": "The embeddings service failed"})
+    return JSONResponse(status_code=502, content={"detail": "The AI service (Gemini) failed"})
 
 
 @app.exception_handler(APIConnectionError)
-def embedding_unreachable(request: Request, exc: APIConnectionError) -> JSONResponse:
-    logger.error("Embeddings API unreachable: %s", exc)
+def gemini_unreachable(request: Request, exc: APIConnectionError) -> JSONResponse:
+    logger.error("Gemini API unreachable: %s", exc)
     return JSONResponse(
-        status_code=503, content={"detail": "The embeddings service cannot be reached"}
+        status_code=503, content={"detail": "The AI service (Gemini) cannot be reached"}
     )
 
 
@@ -163,3 +186,11 @@ def search_chunks(
     if not q.strip():
         raise HTTPException(status_code=422, detail="The query is empty")
     return search(session, q.strip(), k, embedder)
+
+
+@app.post("/ask")
+def ask(
+    body: AskRequest, session: SessionDep, embedder: EmbedderDep, chat_model: ChatDep
+) -> AskResponse:
+    """Answer from the documents only, citing chunks as [n]. found=false if not there."""
+    return answer(session, body.question, body.k, embedder, chat_model)

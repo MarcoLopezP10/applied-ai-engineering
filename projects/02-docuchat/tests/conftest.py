@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app import llm
 from app.config import EMBEDDING_DIM, get_settings
 from app.db import init_db, make_engine, make_session_factory
-from app.main import app, get_embedder
+from app.main import app, get_chat_model, get_embedder
 
 DEFAULT_ADMIN_URL = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
 
@@ -70,6 +70,26 @@ class FakeEmbedder:
 
 
 TOPICS = {"transformer": 0, "attention": 0, "paella": 1, "arroz": 1, "docker": 2}
+
+
+class FakeChat:
+    """Stands in for app.llm.chat: returns a scripted answer and records the prompts."""
+
+    def __init__(self, reply: str = "It is so [1].", error: Exception | None = None):
+        self.reply = reply
+        self.error = error
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        if self.error is not None:
+            raise self.error
+        return self.reply
+
+
+@pytest.fixture
+def fake_chat() -> FakeChat:
+    return FakeChat()
 
 
 @pytest.fixture
@@ -165,12 +185,16 @@ def session(database_url: str) -> Iterator[Session]:
 
 @pytest.fixture
 def client(
-    database_url: str, fake_embedder: FakeEmbedder, monkeypatch: pytest.MonkeyPatch
+    database_url: str,
+    fake_embedder: FakeEmbedder,
+    fake_chat: FakeChat,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
-    """The real app (its lifespan included) on the throwaway database, fake embeddings."""
+    """The real app (its lifespan included) on the throwaway database, fake Gemini."""
     monkeypatch.setenv("DATABASE_URL", database_url)
     get_settings.cache_clear()
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
+    app.dependency_overrides[get_chat_model] = lambda: fake_chat
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
