@@ -10,6 +10,7 @@ from evals.run_eval import (
     failed,
     load_golden_set,
     page_in,
+    previous_results,
     score,
     summarize,
 )
@@ -149,3 +150,16 @@ def test_traps_have_no_page_and_the_rest_have_one(golden: list[GoldenCase]) -> N
 def test_result_model_round_trips(golden: list[GoldenCase]) -> None:
     result = failed(golden[0], ChatError("x"))
     assert CaseResult.model_validate_json(result.model_dump_json()) == result
+
+
+def test_retry_errors_keeps_good_results_of_the_same_model(tmp_path) -> None:
+    import json
+
+    good = score(NORMAL, reply(True, [source(1, 3)], [source(1, 3)]))
+    bad = failed(TRAP, ChatError("x"))
+    path = tmp_path / "today.json"
+    report = {"config": {"chat_model": "m1"}, "cases": [good.model_dump(), bad.model_dump()]}
+    path.write_text(json.dumps(report))
+    assert previous_results(path, "m1") == [good]
+    with pytest.raises(SystemExit, match="made with m1, not m2"):
+        previous_results(path, "m2")

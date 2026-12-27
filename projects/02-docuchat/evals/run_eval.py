@@ -2,6 +2,7 @@
 
     uv run python scripts/fetch_papers.py      # once: the 3 papers into docs/pdfs/
     uv run python -m evals.run_eval            # needs the database and GOOGLE_API_KEY
+    uv run python -m evals.run_eval --retry-errors   # rerun only today's API failures
 
 Uses the real search and the real model (two API calls per question) and writes
 evals/results/<date>.json. The scoring functions are pure, so tests cover them
@@ -11,6 +12,7 @@ without the API.
 import argparse
 import json
 import logging
+import os
 import subprocess
 import sys
 from datetime import date
@@ -189,23 +191,55 @@ def run(cases: list[GoldenCase]) -> tuple[Summary, list[CaseResult]]:
                 result = failed(case, exc)
             results.append(result)
             mark = "OK " if result.correct_behaviour and not result.failure else "BAD"
-            print(f"{case.id:>3} {mark} {result.failure or '':<10} {case.question[:70]}")
+            print(
+                f"{case.id:>3} {mark} {result.failure or '':<10} {case.question[:70]}", flush=True
+            )
     engine.dispose()
     return summarize(results), results
+
+
+def previous_results(path: Path, chat_model: str) -> list[CaseResult]:
+    """Today's results without the API errors, to rerun only those. Refuses to mix
+    answers from two different models in one result."""
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if report["config"]["chat_model"] != chat_model:
+        sys.exit(f"{path.name} was made with {report['config']['chat_model']}, not {chat_model}")
+    return [
+        r for r in (CaseResult.model_validate(c) for c in report["cases"]) if r.failure != "error"
+    ]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the DocuChat eval on the golden set.")
     parser.add_argument("--only", type=int, nargs="*", help="Run only these case ids")
+    parser.add_argument(
+        "--retry-errors", action="store_true", help="Rerun only today's cases that hit an API error"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     logger.setLevel(logging.INFO)
+    # Nobody waits on the other side here: give each question up to 5 minutes of
+    # retries instead of the 90 s of POST /ask. CHAT_BUDGET_SECONDS still wins.
+    os.environ.setdefault("CHAT_BUDGET_SECONDS", "300")
+    get_settings.cache_clear()
+    settings = get_settings()
 
     cases = load_golden_set()
+    out = RESULTS / f"{date.today()}.json"
+    kept: list[CaseResult] = []
+    if args.retry_errors:
+        if not out.is_file():
+            sys.exit(f"No results for today in {out.parent}")
+        kept = previous_results(out, settings.chat_model)
+        done = {r.id for r in kept}
+        cases = [c for c in cases if c.id not in done]
+        print(f"Keeping {len(kept)} results, rerunning {len(cases)}")
     if args.only:
         cases = [c for c in cases if c.id in set(args.only)]
     summary, results = run(cases)
-    settings = get_settings()
+    if kept:
+        results = sorted(kept + results, key=lambda r: r.id)
+        summary = summarize(results)
     report = {
         "date": str(date.today()),
         "commit": _commit(),
@@ -223,7 +257,6 @@ def main() -> None:
     if args.only:
         return  # a partial run is for debugging; it does not overwrite the day's result
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"{date.today()}.json"
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Saved {out.relative_to(EVALS.parent)}")
 
