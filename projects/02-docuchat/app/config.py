@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
     chat_model: str = "gemini-3.8-flash"  # writes the answers (POST /ask)
     chat_temperature: float = Field(default=0.1, ge=0, le=2)  # low: precision over variety
-    # POST /ask waits for the model: each attempt at most 30 s, all retries at most 90 s.
+    # POST /ask waits for the model: each attempt at most 30 s, and no retry starts after
+    # 90 s, so the worst case is about 2 minutes (it was 7 with no budget).
     chat_timeout_seconds: float = Field(default=30.0, gt=0)
     chat_budget_seconds: float = Field(default=90.0, gt=0)
     # Available until at least May 2028. Do not swap in gemini-embedding-2 without
