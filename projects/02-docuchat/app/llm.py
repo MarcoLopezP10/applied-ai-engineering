@@ -172,6 +172,49 @@ def embed(
     return vectors
 
 
+def _complete(
+    messages: list[dict[str, str]],
+    *,
+    model: str,
+    temperature: float,
+    what: str,
+    client: Any,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    json_mode: bool = False,
+) -> str:
+    """One chat completion with the shared retries, timeout and time budget.
+
+    Raises ChatError if the answer is empty or was cut (finish_reason other than
+    "stop"): half an answer is worse than an error.
+    """
+    settings = get_settings()
+    kwargs: dict[str, Any] = {
+        "model": model,
+        "temperature": temperature,
+        "messages": messages,
+        "timeout": settings.chat_timeout_seconds,
+    }
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    response = _with_retry(
+        lambda: client.chat.completions.create(**kwargs),
+        what,
+        sleep,
+        budget_seconds=settings.chat_budget_seconds,
+        clock=clock,
+    )
+    if not response.choices:
+        raise ChatError(f"The {what.lower()} API returned no choices")
+    choice = response.choices[0]
+    text = (choice.message.content or "").strip()
+    if not text:
+        raise ChatError(f"The {what.lower()} API returned an empty answer")
+    if choice.finish_reason != "stop":
+        raise ChatError(f"The answer was cut (finish_reason={choice.finish_reason})")
+    return text
+
+
 def chat(
     system: str,
     user: str,
@@ -185,32 +228,40 @@ def chat(
     Uses one fixed model (no fallbacks), so eval numbers stay comparable. Each attempt
     waits at most `chat_timeout_seconds`, and no retry starts after `chat_budget_seconds`:
     someone is waiting on the other side of POST /ask. Raises ChatError if the answer
-    is empty or was cut (finish_reason other than "stop"): half an answer with half
-    its citations is worse than an error.
+    is empty or was cut.
     """
     settings = get_settings()
-    client = client or get_client()
-    response = _with_retry(
-        lambda: client.chat.completions.create(
-            model=settings.chat_model,
-            temperature=settings.chat_temperature,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            timeout=settings.chat_timeout_seconds,
-        ),
-        "Chat",
-        sleep,
-        budget_seconds=settings.chat_budget_seconds,
+    return _complete(
+        [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        model=settings.chat_model,
+        temperature=settings.chat_temperature,
+        what="Chat",
+        client=client or get_client(),
+        sleep=sleep,
         clock=clock,
     )
-    if not response.choices:
-        raise ChatError("The chat API returned no choices")
-    choice = response.choices[0]
-    text = (choice.message.content or "").strip()
-    if not text:
-        raise ChatError("The chat API returned an empty answer")
-    if choice.finish_reason != "stop":
-        raise ChatError(f"The answer was cut (finish_reason={choice.finish_reason})")
-    return text
+
+
+def chat_json(
+    messages: list[dict[str, str]],
+    *,
+    model: str,
+    client: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> str:
+    """A JSON answer from `model` at temperature 0, for the eval's judge.
+
+    JSON mode makes the model return a JSON object; it does not check its fields.
+    The caller validates them (evals/judge.py). Same retries and budget as chat().
+    """
+    return _complete(
+        messages,
+        model=model,
+        temperature=0.0,
+        what="Judge",
+        client=client or get_client(),
+        sleep=sleep,
+        clock=clock,
+        json_mode=True,
+    )
