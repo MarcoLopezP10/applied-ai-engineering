@@ -137,3 +137,56 @@ What this means: the page metrics are a floor (the system finds and cites the ri
 - `gemini-3.1-flash-lite`: answered every question with two timeouts in the whole run.
 - Before the fixes, a stuck `/ask` took about 7 minutes to return a 503 (SDK timeout 60 s × 6 attempts + 62 s of waits). Now each attempt waits 30 s and no retry starts after 90 s (about 2 minutes worst case); the eval allows 300 s because nobody is waiting on it.
 - A daily-quota 429 is not retried: waiting a minute does not help. `/ask` says "daily quota is used up, try tomorrow" instead of "try again in a minute".
+
+## Week 12: an LLM judge for correctness and faithfulness
+
+### Choosing the judge (2026-12-28, free tier)
+
+Each model got the same test: grade "It is Lyon." against "Paris" in JSON mode.
+
+| Model | Result |
+|---|---|
+| `gemini-3.8-flash` (the guide's judge) | timeout (40 s) |
+| `gemini-3.5-flash` | worked once, then timeouts at 30 s per attempt |
+| `gemini-3.6-flash` | works (39 s), 20 requests a day |
+| `gemini-3-flash-preview` | works (1–4 s), then **daily quota: limit 20**, in the middle of the first judge check (16 of 39 done) |
+| `gemini-3.1-pro-preview`, `gemini-pro-latest` | 429 at once: free-tier limit **0** |
+| `gemini-2.5-flash`, `gemini-2.5-pro` | 404 |
+| `gemini-3.5-flash-lite` | works (about 3 s), did the 39 checks and the 30-question eval on the same day |
+
+Asked for `{"score": 1, "reason": ...}` with no scale, every model that answered returned `"score": 0`: valid JSON, not a valid score. That is why the judge validates with Pydantic instead of trusting JSON mode.
+
+The SDK's text for that 429 is only "Error code: 429". `describe_error` (app/llm.py) now adds "daily quota used up, limit 20 requests" from the response body.
+
+Judge: `gemini-3.5-flash-lite`. It is not the answering model (`gemini-3.1-flash-lite`), and it is fixed in `JUDGE_MODEL`.
+
+### Judge check (`evals/check_judge.py`)
+
+39 hand-labelled cases: the 25 real answers of 2026-12-27 (24 graded 3, case 7 graded 1), 8 written answers (5 wrong, 3 half right) and 6 faithfulness cases (3 faithful, 3 not). The rubric grades what the question asks, so the 6 answers that left out a detail of the expected answer in week 11 (the epsilon of Adam, the 100-word index chunks...) are 3s: that detail was not asked.
+
+Result: 39 of 39 agree, 0 errors. Its reasons match ours. Case 7: "describes the conditional probability distribution used for generation rather than specifying the actual generator model (such as BART-large)". The true-but-not-in-the-fragment case: unsupported claim "The GPUs were NVIDIA P100s."
+
+### Eval (2026-12-28)
+
+hit@5 1.00, cites_expected_page 1.00, answers_when_it_should 1.00, abstains_on_traps 1.00, correctness_mean 2.92 (24 × 3, 1 × 1), faithfulness_mean 1.00, 0 errors, 0 judge errors, 222 s. The log showed 3 per-minute 429s and 6 503s, all recovered by the retries.
+
+### Five cases by hand against the judge
+
+Picked with `random.seed(12)` from the 25 normal cases. For faithfulness, I read every claim against the text of the 5 chunks the model saw (same retrieval as in the run).
+
+| id | My grade | Judge | Agree? | Why we disagree |
+|---|:---:|:---:|:---:|---|
+| 9 | 3, faithful | 3, 1.00 (1 claim) | yes | – |
+| 12 | 3, faithful | 3, 1.00 (1 claim) | yes | – |
+| 16 | 3, faithful | 3, 1.00 (2 claims) | yes | – |
+| 17 | 3, faithful | 3, 1.00 (3 claims) | yes | – |
+| 22 | 3, faithful | 3, 1.00 (2 claims) | yes | – |
+
+0 disagreements, so no few-shot examples were added to the rubric (the guide adds them at 2 or more).
+
+### What this does and does not show
+
+- The judge catches the failure the page metrics missed (case 7: correctness 1, faithfulness 1.00, faithful but wrong).
+- Faithfulness is 1.00 because this model copies the chunks almost word for word. The judge can say "not supported" (3 of 3 in the check), so the number is a measurement, not a judge that never says no.
+- All the checks are clear-cut. The judge has not been tested on borderline answers, and that is where judges fail.
+- Not stored yet: how many claims the judge found per answer. It would show at a glance whether faithfulness 1.00 means "5 claims, all supported" or "1 claim".

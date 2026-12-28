@@ -1,6 +1,6 @@
 # DocuChat
 
-Ask questions about your PDFs. DocuChat answers only from your documents, cites the page of every claim, and says "I can't find this in the documents" when the answer is not there. This is v0: ingestion, semantic search, cited answers and a first eval on a 30-question golden set.
+Ask questions about your PDFs. DocuChat answers only from your documents, cites the page of every claim, and says "I can't find this in the documents" when the answer is not there. This is v0: ingestion, semantic search, cited answers, and an eval on a 30-question golden set where an LLM judge grades each answer for correctness and faithfulness.
 
 ## What it does
 
@@ -50,11 +50,13 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 | `app/generate.py` | The prompt, `build_context`, `extract_citations`, `is_abstention` and `answer()` |
 | `app/main.py` | FastAPI app: endpoints, dependencies, error mapping |
 | `evals/golden_set.jsonl` | 30 questions with the expected answer, document and page (5 are traps) |
-| `evals/run_eval.py` | Runs the golden set through `answer()` and writes `evals/results/<date>.json` |
+| `evals/run_eval.py` | Runs the golden set through `answer()`, asks the judge, and writes `evals/results/<date>.json` |
+| `evals/judge.py` | The LLM judge: rubrics, Pydantic models for its JSON, one retry with the validation error |
+| `evals/check_judge.py`, `evals/judge_check.jsonl` | Compares the judge with 39 hand-labelled answers; writes `evals/judge_checks/<date>.json` |
 | `scripts/fetch_papers.py` | Downloads the 3 arXiv papers of the golden set into `docs/pdfs/` (not committed) |
 | `scripts/bench_hnsw.py` | Exact search vs HNSW on 20,000 vectors: latency, build time, recall |
 | `scripts/make_sample_pdf.py` | Builds `docs/sample.pdf`, a 3-page PDF to try the API |
-| `tests/` | 137 tests: chunking, PDFs, Gemini clients (fake), config, generation, eval scoring, API and database on a throwaway pgvector database |
+| `tests/` | 167 tests: chunking, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), API and database on a throwaway pgvector database |
 
 ## Decisions and trade-offs
 
@@ -70,6 +72,9 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 - **Citations are checked, not trusted.** A citation to a chunk that does not exist (`[7]` with 5 chunks) is dropped. Chunks go inside `<fragments>` tags and the prompt says they are data, not instructions: a PDF can contain text that tries to steer the model.
 - **No documents, no model call.** An empty database answers "not found" without spending a request.
 - **One fixed chat model, no fallbacks.** A fallback chain answers more often, but then each eval question may be answered by a different model and the numbers stop being comparable. The model is a setting (`CHAT_MODEL`) and every eval result records which one answered.
+- **The judge is a fixed model, and not the one that answers.** Grades from two judges are not comparable, and a model tends to grade its own answers higher. The judge is its own setting (`JUDGE_MODEL`), runs at temperature 0, and every result records it; reruns refuse to mix two judges.
+- **The judge's JSON is validated, not trusted.** JSON mode only promises a JSON object: asked for a score without a scale, every model we tried answered `"score": 0`. Pydantic checks the fields (`score` must be 1, 2 or 3, at least one claim), and an invalid answer gets one retry with the error.
+- **The judge was checked before its numbers were used.** `evals/check_judge.py` runs it on 39 answers with a hand-given verdict. 14 of them were written by hand (8 wrong or half-right answers, 6 faithfulness cases), because a judge that gives 3 to everything would agree with 24 of the 25 real answers.
 - **A time budget for `/ask`.** Each chat attempt waits at most 30 s, and no retry starts after 90 s, so a stuck question fails in about 2 minutes instead of 7. Uploads keep the longer retries, because the embeddings quota resets every minute.
 - **Nearest neighbours first, then the join.** With one flat `chunks JOIN documents ORDER BY distance`, whether HNSW is used depends on the planner's join costs: on our 223-chunk database it sorted every row even with sequential scans disabled. The subquery keeps the plan the same at any size, and a test checks the plan of the exact statement the app runs.
 
@@ -109,7 +114,8 @@ HNSW turns a scan of every row into a few milliseconds. On data with structure i
 - The schema is created with `create_all`, which never changes existing tables. Migrations (Alembic) come when the schema changes.
 - The golden set has 30 questions over 3 papers: enough to catch big regressions, not to compare small changes (one question is 4 points of hit@5).
 - `/ask` is slow when Gemini is overloaded: 11 to 82 s per question in December 2026, mostly timeouts and 503s that the retries recovered.
-- The eval checks that the right page is retrieved and cited, not that the answer is right or that each sentence comes from the chunk it cites. One answer that missed the point passed every metric (see Evaluation). An LLM judge comes in week 12.
+- The judge checks each claim against all 5 chunks, not against the one it cites: an answer that cites `[2]` for a sentence from `[4]` still counts as faithful.
+- The free tier is the bottleneck: about 20 requests a day for the flash models and 0 for Pro, so the judge is a lite model. A judge is only as good as its check set, and ours has no borderline cases yet.
 
 ## Run it
 
@@ -135,22 +141,33 @@ curl -s -X DELETE localhost:8000/documents/1
 
 ## Evaluation
 
-`evals/golden_set.jsonl` has 30 questions over the three arXiv papers, each with its expected answer, document and page: 8 definitions, 6 facts, 6 paraphrased questions, 5 that need two parts of a paper, and 5 traps (on-topic questions the papers do not answer, such as "What does it cost in US dollars to pre-train BERT?"). `evals/run_eval.py` runs every question through the same `answer()` as `/ask` and scores it:
+`evals/golden_set.jsonl` has 30 questions over the three arXiv papers, each with its expected answer, document and page: 8 definitions, 6 facts, 6 paraphrased questions, 5 that need two parts of a paper, and 5 traps (on-topic questions the papers do not answer, such as "What does it cost in US dollars to pre-train BERT?"). `evals/run_eval.py` runs every question through the same `answer()` as `/ask`, scores the pages, and asks an LLM judge (`evals/judge.py`) to grade each answer to a normal question:
 
-| Metric | What it checks | Result |
-|---|---|:---:|
-| hit@5 | The expected page is among the 5 retrieved chunks (25 normal questions) | 25/25 (1.00) |
-| cites_expected_page | The answer cites a chunk from that page | 25/25 (1.00) |
-| answers_when_it_should | It answers instead of abstaining | 25/25 (1.00) |
-| abstains_on_traps | It says "I can't find this" on the 5 traps | 5/5 (1.00) |
+| Metric | What it checks | 2026-12-27 | 2026-12-28 |
+|---|---|:---:|:---:|
+| hit@5 | The expected page is among the 5 retrieved chunks (25 normal questions) | 1.00 | 1.00 |
+| cites_expected_page | The answer cites a chunk from that page | 1.00 | 1.00 |
+| answers_when_it_should | It answers instead of abstaining | 1.00 | 1.00 |
+| abstains_on_traps | It says "I can't find this" on the 5 traps | 1.00 | 1.00 |
+| correctness_mean | Judge, 1 to 3: does the answer give what the question asks, compared with the expected answer? | – | 2.92 (24 × 3, 1 × 1) |
+| faithfulness_mean | Judge, 0 to 1: share of the answer's claims that the 5 chunks support | – | 1.00 |
 
-Run of 2026-12-27, commit `6f1ff9c`, chat model `gemini-3.1-flash-lite`, `gemini-embedding-001`, chunks of 1,000/150, k = 5. 0 API errors. Full results: `evals/results/2026-12-27.json`.
+Both runs: chat model `gemini-3.1-flash-lite`, `gemini-embedding-001`, chunks of 1,000/150, k = 5, 0 API errors. Judge: `gemini-3.5-flash-lite` at temperature 0. The second run took under 4 minutes. Full results: `evals/results/`.
 
-**What these numbers do not say.** The metrics check pages, not content. Reading the 25 answers by hand against the expected ones: 18 are correct and complete, 6 are correct but leave out a detail (for example the epsilon of Adam, or that the index chunks are 100 words), and 1 does not answer. "Which generator model does RAG use?" got a formula for the generator instead of "BART-large", although BART was in 2 of the 5 chunks it saw. That is a generation failure that every metric above counts as a pass. No answer stated a fact that is not in the papers.
+**What the judge found.** The one answer graded 1 is the failure the page metrics missed in the first run. Asked "Which generator model does RAG use?", the model again gave the formula of the generator instead of "BART-large". Judge: "describes the mathematical formulation of the generator rather than naming the specific generator model (BART-large)". It is faithful (1.00: everything it says is in the chunks) but not correct, the case the two metrics exist to tell apart.
 
-**Why the score is so high.** The golden set is small and easy: three short papers, questions written by someone who had read the page, and no question that needs more than one document. A perfect score here means no big failure, not a good system. The next step is harder questions and an LLM judge that compares each answer with the expected one (week 12).
+**Can the judge be trusted?** Two checks before using its numbers:
 
-**Model.** The default chat model, `gemini-3.8-flash`, was returning 503 "high demand" and timeouts that day. `gemini-3.6-flash` answered the 10 manual questions (8 correct with the right pages, 2 traps abstained) and then hit its free-tier limit of 20 requests per day, too few for a 30-question run. The eval was run on `gemini-3.1-flash-lite`, and the results file records it. One run on one model: the numbers are comparable only with other runs on the same model.
+- `evals/check_judge.py`: 39 answers with a hand-given verdict. They are the 25 real answers of 2026-12-27 (24 graded 3, case 7 graded 1), 8 answers written to be wrong or half right (12 layers instead of 6, RAG-Sequence and RAG-Token swapped, BooksCorpus left out...), and 6 small faithfulness cases (an added claim, a contradiction, a true fact the fragment does not state). The judge agreed on 39 of 39, and its reasons were the right ones (`evals/judge_checks/2026-12-28.json`).
+- 5 cases of the new run picked at random (seed 12: cases 9, 12, 16, 17, 22), graded by hand against the expected answer and the text of the 5 chunks: 5 of 5 agree. The judge split each answer into 1 to 3 claims, all in the chunks.
+
+The checks are clear-cut cases. They show the judge catches plain mistakes, not that it is right on borderline answers.
+
+**Why faithfulness is 1.00.** `gemini-3.1-flash-lite` answers almost word for word from the chunks, so there is little to add or invent. The judge does flag unsupported claims when they exist (3 of 3 in the check), so 1.00 is a measurement, not a judge that cannot say no. A model that paraphrases more is where this number will matter.
+
+**Why the scores are so high.** The golden set is small and easy: three short papers, questions written by someone who had read the page, and none that needs more than one document. One question is 4 points of hit@5. A perfect score means no big failure, not a good system. Harder questions are the next step for the eval.
+
+**Models.** The default chat model, `gemini-3.8-flash`, timed out on both days, so both runs used `gemini-3.1-flash-lite`; the results file records it. The guide's judge was also `gemini-3.8-flash`. The free tier allowed only 20 requests a day to `gemini-3.6-flash` and to `gemini-3-flash-preview` (the second ran out in the middle of the judge check), the Pro models have a limit of 0, and an eval needs about 50 judge calls. `gemini-3.5-flash-lite` is a different model from the one that answers, handled the 39 checks and the eval in one day, and agreed with every hand label.
 
 ## Tests
 
@@ -161,12 +178,14 @@ uv run ruff check . && uv run ruff format --check .
 uv run python scripts/bench_hnsw.py --data clustered --rows 20000
 ```
 
-The eval uses the real API: two calls per question (embedding and chat), 30 questions. It took under 3 minutes on `gemini-3.1-flash-lite`; a busy model can take much longer. Pick the model with `CHAT_MODEL`, and rerun only the questions that hit an API error with `--retry-errors`:
+The eval uses the real API: up to four calls per question (embedding, answer, and two judge calls). It took under 4 minutes on `gemini-3.1-flash-lite`; a busy model can take much longer. Pick the models with `CHAT_MODEL` and `JUDGE_MODEL`, and rerun only the questions whose answer or judge call failed with `--retry-errors`:
 
 ```bash
 uv run python scripts/fetch_papers.py     # once
-uv run python -m evals.run_eval           # ingests the papers if missing, writes evals/results/<date>.json
+uv run python -m evals.check_judge        # the judge against 39 hand labels (no database needed)
+CHAT_MODEL=gemini-3.1-flash-lite uv run python -m evals.run_eval    # writes evals/results/<date>.json
 CHAT_MODEL=gemini-3.1-flash-lite uv run python -m evals.run_eval --retry-errors
+uv run python -m evals.run_eval --no-judge   # page metrics only, two calls per question
 ```
 
 The Gemini API is always faked in tests: no key, no network, no cost. Each database test gets its own temporary database, created and dropped by the fixture, so tests never touch your data.
