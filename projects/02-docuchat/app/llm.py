@@ -1,6 +1,7 @@
 """Gemini through the OpenAI SDK: embeddings and chat, validated and retried."""
 
 import logging
+import re
 import time
 from collections.abc import Callable, Sequence
 from functools import lru_cache
@@ -75,6 +76,20 @@ def is_daily_quota(exc: Exception) -> bool:
     if not isinstance(exc, APIStatusError) or exc.status_code != 429:
         return False
     return "PerDay" in f"{exc.body} {exc.message}"
+
+
+_LIMIT = re.compile(r"limit: (\d+)")
+
+
+def describe_error(exc: Exception) -> str:
+    """One line for logs and eval results. The SDK's message for a 429 is only
+    "Error code: 429", so say which quota it was and its limit when the body has it."""
+    text = f"{type(exc).__name__}: {exc}"
+    if is_daily_quota(exc):
+        match = _LIMIT.search(f"{exc.body} {exc.message}")  # type: ignore[attr-defined]
+        limit = f", limit {match.group(1)} requests" if match else ""
+        text += f" (daily quota used up{limit})"
+    return text
 
 
 def _is_retryable(exc: Exception) -> bool:

@@ -26,7 +26,7 @@ from openai import APIConnectionError, APIStatusError
 from pydantic import BaseModel, Field, TypeAdapter
 
 from app.config import get_settings
-from app.llm import ChatError
+from app.llm import ChatError, describe_error
 from app.retrieval import SearchHit
 from evals.judge import (
     Complete,
@@ -129,7 +129,7 @@ def run_check(
             detail="; ".join(faithfulness.unsupported),
         )
     except (APIStatusError, APIConnectionError, ChatError, JudgeError) as exc:
-        return CheckResult(**base, error=f"{type(exc).__name__}: {exc}")
+        return CheckResult(**base, error=describe_error(exc))
 
 
 def _agreement(results: list[CheckResult]) -> float | None:

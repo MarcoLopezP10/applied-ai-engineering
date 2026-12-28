@@ -30,7 +30,7 @@ from app.config import get_settings
 from app.db import Document, init_db, make_engine, make_session_factory
 from app.generate import AskResponse, Source, answer
 from app.ingest import ingest_pdf
-from app.llm import ChatError, EmbeddingError, chat, embed
+from app.llm import ChatError, EmbeddingError, chat, describe_error, embed
 from evals.judge import (
     Complete,
     JudgeError,
@@ -153,7 +153,7 @@ def failed(case: GoldenCase, error: Exception) -> CaseResult:
         trap=case.is_trap,
         correct_behaviour=False,
         failure="error",
-        error=f"{type(error).__name__}: {error}",
+        error=describe_error(error),
     )
 
 
@@ -180,7 +180,7 @@ def add_judgement(
         )
         faithfulness = grade_faithfulness(response.retrieved, response.answer, complete)
     except (APIStatusError, APIConnectionError, ChatError, JudgeError) as exc:
-        return result.model_copy(update={"judge_error": f"{type(exc).__name__}: {exc}"})
+        return result.model_copy(update={"judge_error": describe_error(exc)})
     return result.model_copy(
         update={
             "correctness": correctness.score,
