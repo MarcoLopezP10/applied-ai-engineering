@@ -233,7 +233,7 @@ def ensure_documents(session: Session, cases: list[GoldenCase]) -> None:
         ingest_pdf(session, name, path.read_bytes(), embed)
 
 
-def _commit() -> str | None:
+def current_commit() -> str | None:
     try:
         out = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
@@ -333,7 +333,7 @@ def main() -> None:
         summary = summarize(results)
     report = {
         "date": str(date.today()),
-        "commit": _commit(),
+        "commit": current_commit(),
         "config": {
             "chat_model": settings.chat_model,
             "judge_model": judge_model,
