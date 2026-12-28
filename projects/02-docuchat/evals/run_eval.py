@@ -1,12 +1,14 @@
-"""Eval v0 of DocuChat: hit@5, citations and abstention on the golden set.
+"""DocuChat eval: retrieval, citations, abstention, and an LLM judge for correctness
+and faithfulness, on the golden set.
 
     uv run python scripts/fetch_papers.py      # once: the 3 papers into docs/pdfs/
     uv run python -m evals.run_eval            # needs the database and GOOGLE_API_KEY
-    uv run python -m evals.run_eval --retry-errors   # rerun only today's API failures
+    uv run python -m evals.run_eval --retry-errors   # rerun only today's failed calls
+    uv run python -m evals.run_eval --no-judge       # page metrics only, two calls a question
 
-Uses the real search and the real model (two API calls per question) and writes
-evals/results/<date>.json. The scoring functions are pure, so tests cover them
-without the API.
+Uses the real search, the real model and the judge (up to four API calls per question)
+and writes evals/results/<date>.json. The scoring functions are pure, so tests cover
+them without the API.
 """
 
 import argparse
@@ -28,7 +30,14 @@ from app.config import get_settings
 from app.db import Document, init_db, make_engine, make_session_factory
 from app.generate import AskResponse, Source, answer
 from app.ingest import ingest_pdf
-from app.llm import ChatError, EmbeddingError, chat, embed
+from app.llm import ChatError, EmbeddingError, chat, describe_error, embed
+from evals.judge import (
+    Complete,
+    JudgeError,
+    grade_correctness,
+    grade_faithfulness,
+    judge_model_complete,
+)
 
 EVALS = Path(__file__).resolve().parent
 GOLDEN_SET = EVALS / "golden_set.jsonl"
@@ -66,6 +75,12 @@ class CaseResult(BaseModel):
     cited_pages: list[str] = []
     retrieved_pages: list[str] = []
     error: str | None = None
+    # The judge, only on normal questions (None when it did not run)
+    correctness: Literal[1, 2, 3] | None = None
+    correctness_reason: str | None = None
+    faithfulness: float | None = None  # share of the answer's claims found in the chunks
+    unsupported_claims: list[str] = []
+    judge_error: str | None = None
 
 
 class Summary(BaseModel):
@@ -75,6 +90,12 @@ class Summary(BaseModel):
     cites_expected_page: float  # normal questions whose answer cites that page
     answers_when_it_should: float  # normal questions answered (not abstained)
     abstains_on_traps: float  # traps answered with "not found"
+    # The judge. Means over the normal questions it graded; None if it did not run.
+    judged: int = 0
+    judge_errors: int = 0
+    correctness_mean: float | None = None  # 1 to 3
+    correctness_counts: dict[str, int] = {}  # how many 1s, 2s and 3s
+    faithfulness_mean: float | None = None  # 0 to 1, over answers (not abstentions)
 
 
 def load_golden_set(path: Path = GOLDEN_SET) -> list[GoldenCase]:
@@ -132,8 +153,46 @@ def failed(case: GoldenCase, error: Exception) -> CaseResult:
         trap=case.is_trap,
         correct_behaviour=False,
         failure="error",
-        error=f"{type(error).__name__}: {error}",
+        error=describe_error(error),
     )
+
+
+ABSTAINED_REASON = "Abstained on a question the documents answer."
+
+
+def add_judgement(
+    case: GoldenCase, response: AskResponse, result: CaseResult, complete: Complete
+) -> CaseResult:
+    """Grade a normal question's answer with the judge.
+
+    An abstention scores 1 for correctness without a call (the documents have the
+    answer, so not giving it is wrong) and has no faithfulness (it claims nothing).
+    A judge that fails is reported in `judge_error`; it does not make the answer wrong.
+    """
+    if case.is_trap or result.failure == "error":
+        return result
+    if not response.found:
+        return result.model_copy(update={"correctness": 1, "correctness_reason": ABSTAINED_REASON})
+    assert case.expected_answer is not None  # every normal case has one (tested)
+    try:
+        correctness = grade_correctness(
+            case.question, case.expected_answer, response.answer, complete
+        )
+        faithfulness = grade_faithfulness(response.retrieved, response.answer, complete)
+    except (APIStatusError, APIConnectionError, ChatError, JudgeError) as exc:
+        return result.model_copy(update={"judge_error": describe_error(exc)})
+    return result.model_copy(
+        update={
+            "correctness": correctness.score,
+            "correctness_reason": correctness.reason,
+            "faithfulness": faithfulness.score,
+            "unsupported_claims": faithfulness.unsupported,
+        }
+    )
+
+
+def _mean(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 2) if values else None
 
 
 def _share(values: list[bool]) -> float:
@@ -145,6 +204,8 @@ def summarize(results: list[CaseResult]) -> Summary:
     the denominator, so errors can only make the numbers worse, never better."""
     normal = [r for r in results if not r.trap]
     traps = [r for r in results if r.trap]
+    graded = [r.correctness for r in normal if r.correctness is not None]
+    faithful = [r.faithfulness for r in normal if r.faithfulness is not None]
     return Summary(
         cases=len(results),
         errors=sum(r.failure == "error" for r in results),
@@ -152,6 +213,11 @@ def summarize(results: list[CaseResult]) -> Summary:
         cites_expected_page=_share([bool(r.cites_expected_page) for r in normal]),
         answers_when_it_should=_share([r.correct_behaviour for r in normal]),
         abstains_on_traps=_share([r.correct_behaviour for r in traps]),
+        judged=len(graded),
+        judge_errors=sum(r.judge_error is not None for r in results),
+        correctness_mean=_mean([float(s) for s in graded]),
+        correctness_counts={str(s): graded.count(s) for s in (1, 2, 3)} if graded else {},
+        faithfulness_mean=_mean(faithful),
     )
 
 
@@ -167,7 +233,7 @@ def ensure_documents(session: Session, cases: list[GoldenCase]) -> None:
         ingest_pdf(session, name, path.read_bytes(), embed)
 
 
-def _commit() -> str | None:
+def current_commit() -> str | None:
     try:
         out = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
@@ -177,7 +243,21 @@ def _commit() -> str | None:
     return out.stdout.strip()
 
 
-def run(cases: list[GoldenCase]) -> tuple[Summary, list[CaseResult]]:
+def _progress(case: GoldenCase, result: CaseResult) -> str:
+    mark = "OK " if result.correct_behaviour and not result.failure else "BAD"
+    judged = ""
+    if result.correctness is not None:
+        f = "-" if result.faithfulness is None else f"{result.faithfulness:.2f}"
+        judged = f"c={result.correctness} f={f}"
+    elif result.judge_error:
+        judged = "judge failed"
+    return f"{case.id:>3} {mark} {result.failure or '':<10} {judged:<13} {case.question[:60]}"
+
+
+def run(
+    cases: list[GoldenCase], complete: Complete | None = judge_model_complete
+) -> tuple[Summary, list[CaseResult]]:
+    """Answer and score every case; with `complete`, also ask the judge."""
     settings = get_settings()
     engine = make_engine(settings.database_url)
     init_db(engine)
@@ -186,34 +266,44 @@ def run(cases: list[GoldenCase]) -> tuple[Summary, list[CaseResult]]:
         ensure_documents(session, cases)
         for case in cases:
             try:
-                result = score(case, answer(session, case.question, K, embed, chat))
+                response = answer(session, case.question, K, embed, chat)
             except (APIStatusError, APIConnectionError, ChatError, EmbeddingError) as exc:
                 result = failed(case, exc)
+            else:
+                result = score(case, response)
+                if complete is not None:
+                    result = add_judgement(case, response, result, complete)
             results.append(result)
-            mark = "OK " if result.correct_behaviour and not result.failure else "BAD"
-            print(
-                f"{case.id:>3} {mark} {result.failure or '':<10} {case.question[:70]}", flush=True
-            )
+            print(_progress(case, result), flush=True)
     engine.dispose()
     return summarize(results), results
 
 
-def previous_results(path: Path, chat_model: str) -> list[CaseResult]:
-    """Today's results without the API errors, to rerun only those. Refuses to mix
-    answers from two different models in one result."""
+def previous_results(
+    path: Path, chat_model: str, judge_model: str | None = None
+) -> list[CaseResult]:
+    """Today's results without the failed calls (answer or judge), to rerun only those.
+    Refuses to mix answers from two models, or grades from two judges, in one result."""
     report = json.loads(path.read_text(encoding="utf-8"))
-    if report["config"]["chat_model"] != chat_model:
-        sys.exit(f"{path.name} was made with {report['config']['chat_model']}, not {chat_model}")
-    return [
-        r for r in (CaseResult.model_validate(c) for c in report["cases"]) if r.failure != "error"
-    ]
+    config = report["config"]
+    if config["chat_model"] != chat_model:
+        sys.exit(f"{path.name} was made with {config['chat_model']}, not {chat_model}")
+    if config.get("judge_model") != judge_model:
+        sys.exit(f"{path.name} was judged by {config.get('judge_model')}, not {judge_model}")
+    results = (CaseResult.model_validate(c) for c in report["cases"])
+    return [r for r in results if r.failure != "error" and r.judge_error is None]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the DocuChat eval on the golden set.")
     parser.add_argument("--only", type=int, nargs="*", help="Run only these case ids")
     parser.add_argument(
-        "--retry-errors", action="store_true", help="Rerun only today's cases that hit an API error"
+        "--retry-errors",
+        action="store_true",
+        help="Rerun only today's cases whose answer or judge call failed",
+    )
+    parser.add_argument(
+        "--no-judge", action="store_true", help="Skip the LLM judge (page metrics only)"
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -223,6 +313,7 @@ def main() -> None:
     os.environ.setdefault("CHAT_BUDGET_SECONDS", "300")
     get_settings.cache_clear()
     settings = get_settings()
+    judge_model = None if args.no_judge else settings.judge_model
 
     cases = load_golden_set()
     out = RESULTS / f"{date.today()}.json"
@@ -230,21 +321,22 @@ def main() -> None:
     if args.retry_errors:
         if not out.is_file():
             sys.exit(f"No results for today in {out.parent}")
-        kept = previous_results(out, settings.chat_model)
+        kept = previous_results(out, settings.chat_model, judge_model)
         done = {r.id for r in kept}
         cases = [c for c in cases if c.id not in done]
         print(f"Keeping {len(kept)} results, rerunning {len(cases)}")
     if args.only:
         cases = [c for c in cases if c.id in set(args.only)]
-    summary, results = run(cases)
+    summary, results = run(cases, None if args.no_judge else judge_model_complete)
     if kept:
         results = sorted(kept + results, key=lambda r: r.id)
         summary = summarize(results)
     report = {
         "date": str(date.today()),
-        "commit": _commit(),
+        "commit": current_commit(),
         "config": {
             "chat_model": settings.chat_model,
+            "judge_model": judge_model,
             "embedding_model": settings.embedding_model,
             "chunk_size": settings.chunk_size,
             "chunk_overlap": settings.chunk_overlap,

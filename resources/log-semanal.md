@@ -4,6 +4,23 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 12 · 11–17 ene 2027 (hecha el 28 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - Juez LLM en `evals/judge.py`: corrección de 1 a 3 frente a la respuesta esperada y fidelidad (afirmaciones respaldadas por los fragmentos). La salida se valida con Pydantic y, si falla, se reintenta una vez pasando el error
+    - Juez comprobado antes de usarlo: coincide en 39 de 39 casos con notas puestas a mano (25 respuestas reales y 14 escritas para ser malas, a medias o no fieles)
+    - Eval con 6 métricas: hit@5 1,00, cita la página 1,00, responde 1,00, se abstiene en trampas 1,00, corrección media 2,92 (24 × 3 y 1 × 1) y fidelidad media 1,00
+    - El juez pilla el fallo que las métricas por página no veían (el generador de RAG: fiel pero incorrecta). 5 casos al azar revisados a mano: 5 de 5 de acuerdo
+    - 167 tests en DocuChat
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+    - El juez de la guía (`gemini-3.8-flash`) daba timeout. Los modelos flash gratuitos admiten 20 peticiones al día (`gemini-3-flash-preview` se quedó sin cuota a mitad del control) y los Pro, 0. El juez es `gemini-3.5-flash-lite`, fijo y distinto del modelo que responde
+    - El SDK solo decía "Error code: 429". Ahora el resultado dice qué cuota se acabó y su límite
+    - Todos los casos del control son claros: falta probar el juez en respuestas dudosas. Y la fidelidad sale 1,00 porque este modelo copia los fragmentos casi literalmente
+
+---
+
 ## Semana 11 · 4–10 ene 2027 (hecha el 27 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:

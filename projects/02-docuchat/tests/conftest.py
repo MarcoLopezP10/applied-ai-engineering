@@ -110,7 +110,8 @@ DAILY_QUOTA_BODY = [
     {
         "error": {
             "code": 429,
-            "message": "You exceeded your current quota...",
+            "message": "You exceeded your current quota... Quota exceeded for metric: "
+            "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20",
             "details": [
                 {
                     "violations": [

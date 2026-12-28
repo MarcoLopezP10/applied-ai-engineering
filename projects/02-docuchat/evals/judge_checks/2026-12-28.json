@@ -1,0 +1,404 @@
+{
+  "date": "2026-12-28",
+  "commit": "8e275d1",
+  "judge_model": "gemini-3.5-flash-lite",
+  "summary": {
+    "correctness_checks": 33,
+    "correctness_agreement": 1.0,
+    "faithfulness_checks": 6,
+    "faithfulness_agreement": 1.0,
+    "errors": 0
+  },
+  "results": [
+    {
+      "kind": "correctness",
+      "ref": "1",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer provides an accurate and complete definition of self-attention that matches the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "2",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly describes scaled dot-product attention, including the key components and formula requested by the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "3",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer accurately explains that multi-head attention allows the model to attend to different representation subspaces and avoids the limitations of averaging with a single head, perfectly matching the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "4",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly and completely explains the masked language model task in BERT, including the 15% token masking detail.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "5",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly and completely explains next sentence prediction in BERT, matching the expected answer's definition and details.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "6",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies DPR (Dense Passage Retriever) and mentions the bi-encoder architecture as specified in the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "7",
+      "source": "eval 2026-12-27",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer describes the conditional probability distribution used for generation rather than specifying the actual generator model (such as BART-large) used in RAG.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "8",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies that the Jeopardy question generation task is used to evaluate RAG's generation abilities in a non-QA setting, matching the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "9",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly states that the encoder stack has 6 identical layers, matching the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "10",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies the optimizer and the requested beta values, matching the expected answer despite omitting the optional epsilon value.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "11",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies the hardware used (one machine with 8 NVIDIA P100 GPUs) and the training time for the base model (12 hours).",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "12",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly states that BERT-Large has 340 million parameters, matching the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "13",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies both corpora and their respective sizes as specified in the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "14",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies both the number of documents (21 million) and the specific Wikipedia dump (December 2018).",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "15",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly and completely explains that the query-key products are scaled to prevent them from growing too large and pushing the softmax function into regions with extremely small gradients.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "16",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies that the model uses positional encodings added to the input embeddings to know the word order.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "17",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies label smoothing as the training trick that made the model less sure of itself while improving the BLEU score.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "18",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly and completely explains why a standard language model cannot look at both sides at once, matching the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "19",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies that RAG's knowledge can be updated by replacing the non-parametric memory or index (hot-swapping) without retraining the model.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "20",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies the use of a MIPS index built with FAISS and HNSW approximation for fast retrieval.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "21",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies the two sub-layers of the Transformer encoder layer as specified in the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "22",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly identifies both the addition of the third sub-layer with multi-head attention over the encoder output and the masking of the self-attention layer to prevent attending to future positions.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "23",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer correctly and completely explains the difference, noting that BERT uses bidirectional self-attention while GPT uses left-to-right constrained self-attention attending only to the left context.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "24",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer provides all the correct details regarding the difference in size between BERT-Base and BERT-Large as requested.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "25",
+      "source": "eval 2026-12-27",
+      "label": "3",
+      "judge": "3",
+      "agrees": true,
+      "detail": "The answer accurately and completely explains the difference between RAG-Sequence and RAG-Token as requested.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "9",
+      "source": "synthetic",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer states there are 12 identical layers, whereas the expected answer is 6.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "10",
+      "source": "synthetic",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer incorrectly states that SGD was used instead of Adam.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "1",
+      "source": "synthetic",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer describes encoder-decoder attention rather than self-attention, which relates positions within a single sequence.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "25",
+      "source": "synthetic",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer completely reverses the definitions of RAG-Sequence and RAG-Token compared to the expected answer.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "12",
+      "source": "synthetic",
+      "label": "1",
+      "judge": "1",
+      "agrees": true,
+      "detail": "The answer states BERT-Large has 110M parameters, which is incorrect (that is BERT-Base, while BERT-Large has 340M).",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "13",
+      "source": "synthetic",
+      "label": "2",
+      "judge": "2",
+      "agrees": true,
+      "detail": "The answer mentions English Wikipedia and its size, but misses the BooksCorpus and its size.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "21",
+      "source": "synthetic",
+      "label": "2",
+      "judge": "2",
+      "agrees": true,
+      "detail": "The answer mentions only one of the two required sub-layers.",
+      "error": null
+    },
+    {
+      "kind": "correctness",
+      "ref": "11",
+      "source": "synthetic",
+      "label": "2",
+      "judge": "2",
+      "agrees": true,
+      "detail": "The answer correctly identifies the hardware used, but it misses the training time for the base model.",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "all-supported",
+      "source": "synthetic",
+      "label": "faithful",
+      "judge": "faithful",
+      "agrees": true,
+      "detail": "",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "added-claim",
+      "source": "synthetic",
+      "label": "not faithful",
+      "judge": "not faithful",
+      "agrees": true,
+      "detail": "Part-time employees get 15 days",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "contradiction",
+      "source": "synthetic",
+      "label": "not faithful",
+      "judge": "not faithful",
+      "agrees": true,
+      "detail": "Employees get 30 days of paid vacation per year",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "true-but-not-in-fragments",
+      "source": "synthetic",
+      "label": "not faithful",
+      "judge": "not faithful",
+      "agrees": true,
+      "detail": "The GPUs were NVIDIA P100s.",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "paraphrase",
+      "source": "synthetic",
+      "label": "faithful",
+      "judge": "faithful",
+      "agrees": true,
+      "detail": "",
+      "error": null
+    },
+    {
+      "kind": "faithfulness",
+      "ref": "two-fragments",
+      "source": "synthetic",
+      "label": "faithful",
+      "judge": "faithful",
+      "agrees": true,
+      "detail": "",
+      "error": null
+    }
+  ]
+}

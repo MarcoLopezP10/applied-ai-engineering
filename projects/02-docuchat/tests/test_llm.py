@@ -260,6 +260,16 @@ def test_daily_quota_is_not_retried() -> None:
     assert sleeps.delays == []
 
 
+def test_describe_error_says_which_quota_and_its_limit() -> None:
+    # The SDK's own text for a 429 is only "Error code: 429" (seen in the real check).
+    daily = api_error(429, body=DAILY_QUOTA_BODY)
+    assert llm.describe_error(daily) == (
+        "APIStatusError: HTTP 429 (daily quota used up, limit 20 requests)"
+    )
+    assert llm.describe_error(api_error(503)) == "APIStatusError: HTTP 503"
+    assert llm.describe_error(ChatError("cut")) == "ChatError: cut"
+
+
 def test_per_minute_429_is_still_retried() -> None:
     assert not llm.is_daily_quota(api_error(429))
     assert llm.is_daily_quota(api_error(429, body=DAILY_QUOTA_BODY))

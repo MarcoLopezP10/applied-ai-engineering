@@ -8,7 +8,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/release/python-3110/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/MarcoLopezP10/applied-ai-engineering)](https://github.com/MarcoLopezP10/applied-ai-engineering/commits/main)
-[![Progress](https://img.shields.io/badge/weeks-10%2F48-2ea44f)](#weekly-progress)
+[![Progress](https://img.shields.io/badge/weeks-11%2F48-2ea44f)](#weekly-progress)
 
 [Quick start](#quick-start) · [Projects](#projects) · [Roadmap](#roadmap) · [Weekly progress](#weekly-progress) · [About](#about)
 
@@ -20,7 +20,7 @@
 
 ## At a glance
 
-| **1** | **195** | **10 / 48** | **16** |
+| **1** | **225** | **11 / 48** | **17** |
 |:---:|:---:|:---:|:---:|
 | project shipped | offline tests in CI | weeks completed | merged pull requests |
 
@@ -84,7 +84,7 @@ Median latency: 1.5 s without tools, about 3 s with one tool round. The [project
 
 | # | Project | Problem it solves | Stack | Status | Link |
 |:---:|---|---|---|---|:---:|
-| 02 | **DocuChat** | Answers questions about your PDFs and cites the page | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | In progress · v0 done: answers cite their pages, hit@5 of 1.00 on a first 30-question golden set. Answer-quality evals next | [code](projects/02-docuchat) |
+| 02 | **DocuChat** | Answers questions about your PDFs and cites the page | FastAPI, PostgreSQL + pgvector, Docker, Langfuse, AWS, React + TypeScript | In progress · v0 done: answers cite their pages. On a 30-question golden set, hit@5 1.00 and an LLM judge gives correctness 2.92 of 3 and faithfulness 1.00. Observability next | [code](projects/02-docuchat) |
 | 03 | **ML in Production** | Takes a trained model to a tracked, served and monitored service | MLflow, FastAPI, Docker | Planned · Mar – Apr 2027 | — |
 | 04 | **Support Agent** | Handles support tickets over a mock CRM and asks a human before risky actions | LangGraph, MCP, webhooks and queues, agent evals | Planned · Apr – Jun 2027 | — |
 
@@ -103,9 +103,10 @@ gantt
     Week 9 Docker and pgvector     :done, p2a, 2026-12-21, 2026-12-28
     Week 10 DocuChat ingestion     :done, p2b, 2026-12-28, 2027-01-04
     Week 11 DocuChat answers       :done, p2c, 2027-01-04, 2027-01-11
-    You are here - week 11 of 48   :milestone, now, 2027-01-10, 0d
     section 3 RAG to production
-    Weeks 12-23 DocuChat and ML    :p3, 2027-01-11, 2027-04-05
+    Week 12 LLM judge evals        :done, p3a, 2027-01-11, 2027-01-18
+    You are here - week 12 of 48   :milestone, now, 2027-01-17, 0d
+    Weeks 13-23 DocuChat and ML    :p3, 2027-01-18, 2027-04-05
     section 4 Agents
     Weeks 24-36 Support Agent      :p4, 2027-04-05, 2027-07-05
     section 5 Polish
@@ -117,7 +118,7 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 ## Weekly progress
 
 <details>
-<summary>10 of 48 weeks completed. Click to see each week.</summary>
+<summary>11 of 48 weeks completed. Click to see each week.</summary>
 
 | Week | Topic | Status | PR |
 |:---:|---|:---:|:---:|
@@ -132,7 +133,8 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 | 9 | Docker, Compose, pgvector and embeddings: semantic search · [code](practice/semana9) | Done | [#14](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/14) |
 | 10 | DocuChat v0 (1/2): PDF ingestion, chunking and semantic search with an HNSW index · [code](projects/02-docuchat) | Done | [#16](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/16) |
 | 11 | DocuChat v0 (2/2): answers that cite their pages and a first eval on a 30-question golden set · [code](projects/02-docuchat) | Done | [#17](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/17) |
-| 12 | Evals with an LLM as judge | Next | — |
+| 12 | Evals with an LLM as judge: correctness and faithfulness, checked against 39 hand labels · [code](projects/02-docuchat) | Done | [#18](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/18) |
+| 13 | Observability with Langfuse | Next | — |
 
 Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
 
