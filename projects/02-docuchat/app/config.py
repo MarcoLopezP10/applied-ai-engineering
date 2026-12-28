@@ -31,8 +31,11 @@ class Settings(BaseSettings):
     chat_timeout_seconds: float = Field(default=30.0, gt=0)
     chat_budget_seconds: float = Field(default=90.0, gt=0)
     # Grades the eval's answers (evals/judge.py). Keep it fixed: scores from two judges
-    # are not comparable. It should not be the model that wrote the answers.
-    judge_model: str = "gemini-3-flash-preview"
+    # are not comparable, and it should not be the model that wrote the answers. A lite
+    # model because the free tier allows only 20 requests a day to the flash models
+    # (measured December 2026), and an eval needs about 50 judge calls. It agreed with
+    # 39 of 39 hand labels in evals/judge_checks/2026-12-28.json.
+    judge_model: str = "gemini-3.5-flash-lite"
     # Available until at least May 2028. Do not swap in gemini-embedding-2 without
     # re-embedding everything: its vectors live in a different space.
     embedding_model: str = "gemini-embedding-001"
