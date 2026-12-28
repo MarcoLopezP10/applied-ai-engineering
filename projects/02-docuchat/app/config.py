@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # 90 s, so the worst case is about 2 minutes (it was 7 with no budget).
     chat_timeout_seconds: float = Field(default=30.0, gt=0)
     chat_budget_seconds: float = Field(default=90.0, gt=0)
+    # Grades the eval's answers (evals/judge.py). Keep it fixed: scores from two judges
+    # are not comparable. It should not be the model that wrote the answers.
+    judge_model: str = "gemini-3-flash-preview"
     # Available until at least May 2028. Do not swap in gemini-embedding-2 without
     # re-embedding everything: its vectors live in a different space.
     embedding_model: str = "gemini-embedding-001"
