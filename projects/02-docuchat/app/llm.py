@@ -8,7 +8,13 @@ from functools import lru_cache
 from typing import Any, Protocol, TypeVar
 
 import numpy as np
-from openai import APIConnectionError, APIStatusError, OpenAI
+from langfuse import get_client as get_langfuse
+from langfuse import observe
+
+# Same client as openai.OpenAI, and every call it makes is recorded as a generation
+# when tracing is on (app/tracing.py). With tracing off it behaves exactly like it.
+from langfuse.openai import OpenAI
+from openai import APIConnectionError, APIStatusError
 
 from app.config import EMBEDDING_DIM, get_settings
 
@@ -156,6 +162,7 @@ def _to_unit_vectors(data: list[Any], expected: int) -> list[np.ndarray]:
     return vectors
 
 
+@observe(name="embed", capture_input=False, capture_output=False)  # texts can be a whole PDF
 def embed(
     texts: Sequence[str],
     *,
@@ -173,6 +180,10 @@ def embed(
     settings = get_settings()
     client = client or get_client()
     size = settings.embedding_batch_size
+    get_langfuse().update_current_span(
+        input={"texts": len(texts), "batch_size": size},
+        metadata={"model": settings.embedding_model},
+    )
     vectors: list[np.ndarray] = []
     for start in range(0, len(texts), size):
         batch = texts[start : start + size]

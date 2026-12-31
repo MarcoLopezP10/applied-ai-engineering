@@ -27,8 +27,15 @@ from app import llm
 from app.config import EMBEDDING_DIM, get_settings
 from app.db import init_db, make_engine, make_session_factory
 from app.main import app, get_chat_model, get_embedder
+from app.tracing import disable_tracing
 
 DEFAULT_ADMIN_URL = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def no_tracing() -> None:
+    """Tracing off for the whole run, even if a .env has Langfuse keys: tests send nothing."""
+    disable_tracing()
 
 
 @pytest.fixture(autouse=True)

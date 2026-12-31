@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Size of every embedding. It is a constant, not a setting: it is part of the database
@@ -43,6 +43,21 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=1000, ge=100)  # characters
     chunk_overlap: int = Field(default=150, ge=0)
     max_upload_mb: int = Field(default=20, ge=1)
+    # Tracing with Langfuse (app/tracing.py). Optional: without both keys it is off and
+    # nothing leaves this machine. pydantic-settings reads them from the same .env files
+    # as the Gemini key, so the SDK does not need its own load_dotenv.
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+    # The v5 SDK calls it LANGFUSE_BASE_URL; older guides use LANGFUSE_HOST.
+    langfuse_base_url: str = Field(
+        default="https://cloud.langfuse.com",  # EU region
+        validation_alias=AliasChoices("langfuse_base_url", "langfuse_host"),
+    )
+
+    @property
+    def tracing_enabled(self) -> bool:
+        keys = (self.langfuse_public_key, self.langfuse_secret_key)
+        return all(key is not None and key.get_secret_value().strip() for key in keys)
 
     @field_validator("google_api_key")
     @classmethod
