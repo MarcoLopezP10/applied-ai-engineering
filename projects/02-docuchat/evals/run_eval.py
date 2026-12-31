@@ -30,7 +30,15 @@ from app.config import get_settings
 from app.db import Document, init_db, make_engine, make_session_factory
 from app.generate import AskResponse, Source, answer
 from app.ingest import ingest_pdf
-from app.llm import ChatError, EmbeddingError, chat, describe_error, embed
+from app.llm import (
+    ChatError,
+    ChatModel,
+    Embedder,
+    EmbeddingError,
+    chat,
+    describe_error,
+    embed,
+)
 from evals.judge import (
     Complete,
     JudgeError,
@@ -254,6 +262,25 @@ def _progress(case: GoldenCase, result: CaseResult) -> str:
     return f"{case.id:>3} {mark} {result.failure or '':<10} {judged:<13} {case.question[:60]}"
 
 
+def evaluate_case(
+    session: Session,
+    case: GoldenCase,
+    complete: Complete | None,
+    embedder: Embedder = embed,
+    chat_model: ChatModel = chat,
+) -> CaseResult:
+    """Answer one case (real search and model by default), score it, and with
+    `complete` ask the judge. API failures become an error result, not an exception."""
+    try:
+        response = answer(session, case.question, K, embedder, chat_model)
+    except (APIStatusError, APIConnectionError, ChatError, EmbeddingError) as exc:
+        return failed(case, exc)
+    result = score(case, response)
+    if complete is not None:
+        result = add_judgement(case, response, result, complete)
+    return result
+
+
 def run(
     cases: list[GoldenCase], complete: Complete | None = judge_model_complete
 ) -> tuple[Summary, list[CaseResult]]:
@@ -265,14 +292,7 @@ def run(
     with make_session_factory(engine)() as session:
         ensure_documents(session, cases)
         for case in cases:
-            try:
-                response = answer(session, case.question, K, embed, chat)
-            except (APIStatusError, APIConnectionError, ChatError, EmbeddingError) as exc:
-                result = failed(case, exc)
-            else:
-                result = score(case, response)
-                if complete is not None:
-                    result = add_judgement(case, response, result, complete)
+            result = evaluate_case(session, case, complete)
             results.append(result)
             print(_progress(case, result), flush=True)
     engine.dispose()
@@ -292,6 +312,29 @@ def previous_results(
         sys.exit(f"{path.name} was judged by {config.get('judge_model')}, not {judge_model}")
     results = (CaseResult.model_validate(c) for c in report["cases"])
     return [r for r in results if r.failure != "error" and r.judge_error is None]
+
+
+def build_report(
+    summary: Summary, results: list[CaseResult], judge_model: str | None, **extra: str
+) -> dict:
+    """What a results file holds: when, which code, which models and settings, the
+    summary and every case. `extra` adds fields such as the Langfuse run name."""
+    settings = get_settings()
+    return {
+        "date": str(date.today()),
+        "commit": current_commit(),
+        **extra,
+        "config": {
+            "chat_model": settings.chat_model,
+            "judge_model": judge_model,
+            "embedding_model": settings.embedding_model,
+            "chunk_size": settings.chunk_size,
+            "chunk_overlap": settings.chunk_overlap,
+            "k": K,
+        },
+        "summary": summary.model_dump(),
+        "cases": [r.model_dump() for r in results],
+    }
 
 
 def main() -> None:
@@ -331,20 +374,7 @@ def main() -> None:
     if kept:
         results = sorted(kept + results, key=lambda r: r.id)
         summary = summarize(results)
-    report = {
-        "date": str(date.today()),
-        "commit": current_commit(),
-        "config": {
-            "chat_model": settings.chat_model,
-            "judge_model": judge_model,
-            "embedding_model": settings.embedding_model,
-            "chunk_size": settings.chunk_size,
-            "chunk_overlap": settings.chunk_overlap,
-            "k": K,
-        },
-        "summary": summary.model_dump(),
-        "cases": [r.model_dump() for r in results],
-    }
+    report = build_report(summary, results, judge_model)
     print("\n" + json.dumps(report["summary"], indent=2))
     if args.only:
         return  # a partial run is for debugging; it does not overwrite the day's result

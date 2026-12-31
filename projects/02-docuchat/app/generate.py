@@ -2,6 +2,7 @@
 
 import re
 
+from langfuse import get_client, observe
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -73,6 +74,7 @@ def is_abstention(text: str) -> bool:
     return text.strip().strip("`'\"*").upper().startswith(NOT_FOUND_TOKEN)
 
 
+@observe(name="answer", capture_input=False)  # the root of each /ask trace
 def answer(
     session: Session, question: str, k: int, embedder: Embedder, chat_model: ChatModel
 ) -> AskResponse:
@@ -80,6 +82,7 @@ def answer(
 
     With no chunks at all, abstains without calling the model.
     """
+    get_client().update_current_span(input={"question": question, "k": k})
     hits = search(session, question, k, embedder)
     retrieved = [Source(n=n, **hit.model_dump()) for n, hit in enumerate(hits, start=1)]
     if not retrieved:

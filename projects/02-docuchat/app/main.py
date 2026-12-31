@@ -19,6 +19,7 @@ from app.generate import AskResponse, answer
 from app.ingest import InvalidPDFError, NoTextError, ingest_pdf
 from app.llm import ChatError, ChatModel, Embedder, EmbeddingError, chat, embed, is_daily_quota
 from app.retrieval import SearchHit, search
+from app.tracing import configure_tracing, flush_traces
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = make_engine(settings.database_url)
     init_db(engine)
     app.state.session_factory = make_session_factory(engine)
+    app.state.tracing = configure_tracing(settings)
     yield
+    flush_traces()  # send the traces still queued before the process ends
     engine.dispose()
 
 

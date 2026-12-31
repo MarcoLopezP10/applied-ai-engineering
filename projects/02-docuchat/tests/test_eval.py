@@ -273,3 +273,32 @@ def test_retry_errors_reruns_failed_judges_and_refuses_another_judge(tmp_path) -
     assert previous_results(path, "m1", "j1") == [good]
     with pytest.raises(SystemExit, match="judged by j1, not j2"):
         previous_results(path, "m1", "j2")
+
+
+# ---- one case end to end, on a real database with fakes for the APIs
+
+
+def test_evaluate_case_answers_scores_and_judges(session) -> None:
+    from app.ingest import ingest_pdf
+    from evals.run_eval import evaluate_case
+    from tests.conftest import FakeChat, FakeEmbedder, make_pdf
+
+    ingest_pdf(session, "a.pdf", make_pdf(["x", "y", "The encoder has 6 layers."]), FakeEmbedder())
+    result = evaluate_case(session, NORMAL, Judge(*GOOD_GRADES), FakeEmbedder(), FakeChat("6 [1]."))
+    assert (result.answered, result.hit_at_5, result.correctness, result.faithfulness) == (
+        True,
+        True,
+        3,
+        0.5,
+    )
+
+
+def test_evaluate_case_turns_an_api_failure_into_an_error_result(session) -> None:
+    from app.ingest import ingest_pdf
+    from evals.run_eval import evaluate_case
+    from tests.conftest import FakeChat, FakeEmbedder, make_pdf
+
+    ingest_pdf(session, "a.pdf", make_pdf(["The encoder has 6 layers."]), FakeEmbedder())
+    judge = Judge()
+    result = evaluate_case(session, NORMAL, judge, FakeEmbedder(), FakeChat(error=ChatError("cut")))
+    assert (result.failure, result.error, judge.calls) == ("error", "ChatError: cut", 0)

@@ -4,6 +4,22 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 13 · 18–24 ene 2027 (hecha el 31 dic)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - Langfuse (SDK 5.4) en DocuChat: cada `/ask` es una traza con `answer` → `search` → `embed` y la llamada al LLM con prompt, modelo, tokens y coste. Sin keys el tracing se apaga y todo funciona igual
+    - Golden set como dataset `docuchat-golden` (30 items con id fijo) y run `v1-base` con los scores de cada pregunta: hit@5 1,00, corrección 2,92, fidelidad 1,00, 0 errores, 3 min 25 s. Mismas cifras que el eval local
+    - Cifras sacadas de 33 trazas: 1,0 s por pregunta, el paso más lento es el LLM (0,63 s, 63 %), 1.496 tokens de entrada y 44 de salida, 0,00044 $ por pregunta con precios de pago (0 $ en el plan gratis)
+    - 194 tests en DocuChat
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Qué falló y qué cambio la semana que viene:
+    - La guía es del SDK v3: en la v5 la variable es `LANGFUSE_BASE_URL`, `item.run()` ya no existe (ahora es `run_experiment`) y la concurrencia por defecto es 50, demasiado para el plan gratis (usamos 1)
+    - Una User API key no vale para el SDK (404 "Project not found"): hace falta una key de proyecto (service account)
+    - Gemini no devuelve tokens en los embeddings, así que el coste es solo el de la llamada al LLM
+
+---
+
 ## Semana 12 · 11–17 ene 2027 (hecha el 28 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:

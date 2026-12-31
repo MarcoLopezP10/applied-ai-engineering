@@ -190,3 +190,49 @@ Picked with `random.seed(12)` from the 25 normal cases. For faithfulness, I read
 - Faithfulness is 1.00 because this model copies the chunks almost word for word. The judge can say "not supported" (3 of 3 in the check), so the number is a measurement, not a judge that never says no.
 - All the checks are clear-cut. The judge has not been tested on borderline answers, and that is where judges fail.
 - Not stored yet: how many claims the judge found per answer. It would show at a glance whether faithfulness 1.00 means "5 claims, all supported" or "1 claim".
+
+## Week 13: observability with Langfuse
+
+### The four numbers (2026-12-31, `evals/trace_stats.py`)
+
+33 questions: the 30 of the golden set in the `v1-base` run and 3 sent to `/ask`. Chat model `gemini-3.1-flash-lite`, k = 5, free tier.
+
+| | |
+|---|---|
+| Mean latency per question | **1.0 s** (median 0.99 s, max 1.63 s) |
+| Slowest step | **the LLM call**: 0.63 s mean, 63% of the time. Embedding the question 0.31 s, pgvector search 0.06 s |
+| Mean tokens | **1,496 in, 44 out**. The prompt with 5 chunks is 1,251 to 2,012 tokens |
+| Cost per question | **$0.00044** at paid-tier prices, about $0.44 per 1,000 questions. $0 on the free tier |
+
+Prices: Gemini pricing page, read 2026-12-31. `gemini-3.1-flash-lite` $0.25 per million input tokens, $1.50 per million output tokens (thinking included). `gemini-embedding-001` $0.15 per million. Langfuse already had the price of `gemini-3.1-flash-lite`: its cost for one call (1,264 in, 3 out) was $0.0003205 = 1,264 × 0.25 / 10⁶ + 3 × 1.50 / 10⁶. So nothing had to be added in Settings → Models.
+
+The embedding has no cost in Langfuse: through the OpenAI-compatible endpoint Gemini returns no token usage for embeddings. One question is a few tokens at $0.15 per million, so it is left out.
+
+### Sorted by latency
+
+| Question | Total | Embedding | Search | LLM |
+|---|:---:|:---:|:---:|:---:|
+| Which generator model does RAG use? | 1.63 s | 0.46 s | 0.27 s | 0.89 s |
+| How can RAG's knowledge be updated without training the model again? | 1.30 s | 0.33 s | 0.03 s | 0.95 s |
+| How do the decoder layers of the Transformer differ from the encoder layers? | 1.25 s | 0.40 s | 0.02 s | 0.82 s |
+
+The LLM is the slowest step in all three. Search has a median of 35 ms (21 to 61 ms for 27 of the 33 questions); 4 queries took 0.16 to 0.28 s, still far below the LLM. In week 11 the same `/ask` took 11 to 82 s on a day when Gemini was overloaded: the traces would put all of that in the generation span, the place to look first.
+
+### The experiment `v1-base`
+
+`uv run python -m evals.experiment upload` created the dataset `docuchat-golden` with 30 items. A second upload left it at 30: item ids are fixed (`docuchat-golden-01`...), so the server updates them.
+
+`run v1-base` (3 min 25 s, one question at a time): hit@5 1.00, cites_expected_page 1.00, answers_when_it_should 1.00, abstains_on_traps 1.00, correctness_mean 2.92 (24 × 3, 1 × 1), faithfulness_mean 1.00, 0 errors, 0 judge errors. The same numbers as the local eval of 2026-12-28, with the same models and the same `evaluate_case()`. The log showed 429s and a 503 from the judge, all recovered by the retries (0 judge errors).
+
+Langfuse stored 138 scores: 30 `correct_behaviour`, 25 each of `hit_at_5`, `cites_expected_page`, `correctness` and `faithfulness`, and 8 on the run (the summary).
+
+### What changed from the guide
+
+The guide was written for the v3 SDK; the project uses `langfuse` 5.4.0.
+
+- The host variable is `LANGFUSE_BASE_URL` in v5. `LANGFUSE_HOST` still works in our settings.
+- Keys: Langfuse Cloud now lists every key under Organization Settings → API Keys. The SDK needs a **project** key (service account, scoped to the project); a user API key fails with 404 "Project not found". The public key of the new keys does not start with `pk-lf-`.
+- `item.run()` is gone in v5: a run is `dataset.run_experiment(task=..., evaluators=..., run_evaluators=...)`. Its default `max_concurrency` is 50; we use 1.
+- `ExperimentResult.dataset_run_url` is deprecated; `experiment_url` replaces it. The URL holds the project id, so it is printed and not saved in `evals/results/`.
+- No `load_dotenv`: pydantic-settings already reads `.env`.
+- Each `answer` span is the root of its trace (`is_root_observation`). In the API it has a parent id from a span the SDK does not export.
