@@ -16,7 +16,7 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 - Qué falló y qué cambio la semana que viene:
     - La guía es del SDK v3: en la v5 la variable es `LANGFUSE_BASE_URL`, `item.run()` ya no existe (ahora es `run_experiment`) y la concurrencia por defecto es 50, demasiado para el plan gratis (usamos 1)
     - Una User API key no vale para el SDK (404 "Project not found"): hace falta una key de proyecto (service account)
-    - Gemini no devuelve tokens en los embeddings, así que el coste es solo el de la llamada al LLM. Falta la captura de una traza
+    - Gemini no devuelve tokens en los embeddings, así que el coste es solo el de la llamada al LLM
 
 ---
 
