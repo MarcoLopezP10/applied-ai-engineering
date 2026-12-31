@@ -135,7 +135,7 @@ The week-by-week plan is in [`resources/applied-ai-engineering-roadmap.md`](reso
 | 10 | DocuChat v0 (1/2): PDF ingestion, chunking and semantic search with an HNSW index · [code](projects/02-docuchat) | Done | [#16](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/16) |
 | 11 | DocuChat v0 (2/2): answers that cite their pages and a first eval on a 30-question golden set · [code](projects/02-docuchat) | Done | [#17](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/17) |
 | 12 | Evals with an LLM as judge: correctness and faithfulness, checked against 39 hand labels · [code](projects/02-docuchat) | Done | [#18](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/18) |
-| 13 | Observability with Langfuse: a trace per question, the golden set as a dataset with scored experiment runs, latency and cost per question · [code](projects/02-docuchat) | Done | — |
+| 13 | Observability with Langfuse: a trace per question, the golden set as a dataset with scored experiment runs, latency and cost per question · [code](projects/02-docuchat) | Done | [#19](https://github.com/MarcoLopezP10/applied-ai-engineering/pull/19) |
 | 14 | Experiment: chunking and models | Next | — |
 
 Weeks 1–3 were committed directly to `main`. From week 4 on, every week is a branch and a pull request checked by CI. Algorithm practice is in [`practice/algoritmos`](practice/algoritmos/README.md).
