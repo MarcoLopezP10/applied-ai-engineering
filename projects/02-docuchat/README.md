@@ -1,6 +1,6 @@
 # DocuChat
 
-Ask questions about your PDFs. DocuChat answers only from your documents, cites the page of every claim, and says "I can't find this in the documents" when the answer is not there. This is v0: ingestion, semantic search, cited answers, and an eval on a 30-question golden set where an LLM judge grades each answer for correctness and faithfulness.
+Ask questions about your PDFs. DocuChat answers only from your documents, cites the page of every claim, and says "I can't find this in the documents" when the answer is not there. This is v0: ingestion, semantic search, cited answers, an eval on a 30-question golden set where an LLM judge grades each answer for correctness and faithfulness, and a Langfuse trace of every question.
 
 ## What it does
 
@@ -9,6 +9,7 @@ Ask questions about your PDFs. DocuChat answers only from your documents, cites 
 - **Ask a question** (`POST /ask`). The 5 closest chunks go to the LLM, numbered. It must answer only with them and cite them as `[1]`, `[2]`... The response has the answer, `found`, the cited chunks (`sources`) and every chunk it saw (`retrieved`). If the chunks do not contain the answer, it abstains.
 - **List and delete documents** (`GET /documents`, `DELETE /documents/{id}`). Deleting a document deletes its chunks.
 - **Nothing half-saved.** Embeddings are computed before anything is written, so a failed upload leaves the database as it was.
+- **Every question is traced** in [Langfuse](https://langfuse.com) when its keys are set: the chunks it found, the prompt, the model, the tokens, the cost and how long each step took. Without keys, tracing is off and nothing else changes.
 - **Clear errors.** Not a PDF → 400. PDF too large → 413. Scanned PDF with no text → 422. Gemini rate limit or outage → 503 with "try again in a minute", in about 2 minutes at most for `/ask`. The key never appears in logs or errors.
 
 Real run (text shortened):
@@ -44,7 +45,8 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 |---|---|
 | `app/config.py` | `Settings` (pydantic-settings): key as `SecretStr`, database URL, models, chunk sizes. `EMBEDDING_DIM = 768` |
 | `app/db.py` | SQLAlchemy models `Document` and `Chunk`, the HNSW index, engine and `init_db` |
-| `app/llm.py` | `embed()` (batches, checks and normalizes every vector) and `chat()` (rejects empty or cut answers), with shared retries on 429/5xx |
+| `app/llm.py` | `embed()` (batches, checks and normalizes every vector) and `chat()` (rejects empty or cut answers), with shared retries on 429/5xx. The OpenAI client is Langfuse's wrapper, so every model call is recorded |
+| `app/tracing.py` | `configure_tracing()`: Langfuse on with both keys, a silent disabled client without them; `flush_traces()` on shutdown |
 | `app/ingest.py` | `extract_pages`, `split_text` (chunking with overlap) and `ingest_pdf` |
 | `app/retrieval.py` | `nearest_chunks()` builds the SQL (nearest neighbours first, then the join); `search()` runs it. Score = 1 − cosine distance |
 | `app/generate.py` | The prompt, `build_context`, `extract_citations`, `is_abstention` and `answer()` |
@@ -53,10 +55,12 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 | `evals/run_eval.py` | Runs the golden set through `answer()`, asks the judge, and writes `evals/results/<date>.json` |
 | `evals/judge.py` | The LLM judge: rubrics, Pydantic models for its JSON, one retry with the validation error |
 | `evals/check_judge.py`, `evals/judge_check.jsonl` | Compares the judge with 39 hand-labelled answers; writes `evals/judge_checks/<date>.json` |
+| `evals/experiment.py` | The golden set as the Langfuse dataset `docuchat-golden` (`upload`) and named runs over it (`run v1-base`), with the eval's metrics as scores |
+| `evals/trace_stats.py` | Reads the traces back: latency per question and per step, tokens and cost per question |
 | `scripts/fetch_papers.py` | Downloads the 3 arXiv papers of the golden set into `docs/pdfs/` (not committed) |
 | `scripts/bench_hnsw.py` | Exact search vs HNSW on 20,000 vectors: latency, build time, recall |
 | `scripts/make_sample_pdf.py` | Builds `docs/sample.pdf`, a 3-page PDF to try the API |
-| `tests/` | 167 tests: chunking, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), API and database on a throwaway pgvector database |
+| `tests/` | 194 tests: chunking, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), tracing (spans kept in memory), the Langfuse experiment (tracing off), API and database on a throwaway pgvector database |
 
 ## Decisions and trade-offs
 
@@ -76,6 +80,8 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 - **The judge's JSON is validated, not trusted.** JSON mode only promises a JSON object: asked for a score without a scale, every model we tried answered `"score": 0`. Pydantic checks the fields (`score` must be 1, 2 or 3, at least one claim), and an invalid answer gets one retry with the error.
 - **The judge was checked before its numbers were used.** `evals/check_judge.py` runs it on 39 answers with a hand-given verdict. 14 of them were written by hand (8 wrong or half-right answers, 6 faithfulness cases), because a judge that gives 3 to everything would agree with 24 of the 25 real answers.
 - **A time budget for `/ask`.** Each chat attempt waits at most 30 s, and no retry starts after 90 s, so a stuck question fails in about 2 minutes instead of 7. Uploads keep the longer retries, because the embeddings quota resets every minute.
+- **Tracing is opt-in and cannot break a request.** With no keys the app registers a disabled Langfuse client, so tests and a fresh clone run with no account and no warnings. The spans record what explains an answer (question, k, number of texts embedded), not the 768 floats of every vector.
+- **One eval, two places to run it.** `evals/run_eval.py` and the Langfuse experiment call the same `evaluate_case()`, so a run in Langfuse and a local results file give the same numbers. The experiment runs one question at a time (the SDK's default is 50 at once, far over the free tier's per-minute limit).
 - **Nearest neighbours first, then the join.** With one flat `chunks JOIN documents ORDER BY distance`, whether HNSW is used depends on the planner's join costs: on our 223-chunk database it sorted every row even with sequential scans disabled. The subquery keeps the plan the same at any size, and a test checks the plan of the exact statement the app runs.
 
 ## Measured
@@ -115,6 +121,7 @@ HNSW turns a scan of every row into a few milliseconds. On data with structure i
 - The golden set has 30 questions over 3 papers: enough to catch big regressions, not to compare small changes (one question is 4 points of hit@5).
 - `/ask` is slow when Gemini is overloaded: 11 to 82 s per question in December 2026, mostly timeouts and 503s that the retries recovered.
 - The judge checks each claim against all 5 chunks, not against the one it cites: an answer that cites `[2]` for a sentence from `[4]` still counts as faithful.
+- Traces send every question, its chunks and the answer to Langfuse Cloud. Fine for public papers; private documents would need a self-hosted Langfuse or masking.
 - The free tier is the bottleneck: about 20 requests a day for the flash models and 0 for Pro, so the judge is a lite model. A judge is only as good as its check set, and ours has no borderline cases yet.
 
 ## Run it
@@ -127,6 +134,8 @@ cp .env.example .env              # paste your key after GOOGLE_API_KEY= (a .env
 docker compose up -d              # PostgreSQL 16 + pgvector on localhost:5433
 uv run uvicorn app.main:app       # creates the tables on startup
 ```
+
+To trace every question, create a project in [Langfuse Cloud](https://cloud.langfuse.com) and add its project API key to `.env` (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` if it is not the EU region).
 
 Open http://localhost:8000/docs, or:
 
@@ -169,6 +178,32 @@ The checks are clear-cut cases. They show the judge catches plain mistakes, not 
 
 **Models.** The default chat model, `gemini-3.8-flash`, timed out on both days, so both runs used `gemini-3.1-flash-lite`; the results file records it. The guide's judge was also `gemini-3.8-flash`. The free tier allowed only 20 requests a day to `gemini-3.6-flash` and to `gemini-3-flash-preview` (the second ran out in the middle of the judge check), the Pro models have a limit of 0, and an eval needs about 50 judge calls. `gemini-3.5-flash-lite` is a different model from the one that answers, handled the 39 checks and the eval in one day, and agreed with every hand label.
 
+## Observability
+
+Each `/ask` is one Langfuse trace: the question and k, the chunks found, the prompt sent to the model and its answer, with the time, tokens and cost of every step. A real trace (2026-12-31):
+
+```
+answer                0.92 s   question, k = 5
+├─ search             0.27 s   the 5 chunks, with document, page and score
+│  └─ embed           0.24 s   1 text, gemini-embedding-001
+│     └─ embedding    0.23 s
+└─ generation         0.65 s   gemini-3.1-flash-lite, 1,414 tokens in, 18 out, $0.00038
+```
+
+Read back with `evals/trace_stats.py` over 33 questions (30 of the golden set, 3 sent to `/ask`), `gemini-3.1-flash-lite`, k = 5:
+
+| | |
+|---|---|
+| Latency per question | 1.0 s mean, 1.6 s max |
+| Mean time per step | LLM 0.63 s · embedding the question 0.31 s · pgvector search 0.06 s (median 35 ms) |
+| Slowest step | the LLM call, 63% of the time |
+| Tokens per question | 1,496 in (1,251 to 2,012: almost all of it the 5 chunks), 44 out |
+| Cost per question | $0.00044 at paid-tier prices ($0.25 in, $1.50 out per million tokens), about $0.44 per 1,000 questions. $0 on the free tier |
+
+The cost is Langfuse's, which knows the price of `gemini-3.1-flash-lite`; the script gives the same number from the official prices. The embedding is left out: Gemini reports no tokens for it. These are a quiet day's numbers: in December the same `/ask` took 11 to 82 s while Gemini was overloaded, and that time is all in the generation span.
+
+**Experiments.** `evals/experiment.py upload` puts the golden set in Langfuse as the dataset `docuchat-golden` (30 items, fixed ids, so uploading again updates instead of copying). `run <name>` answers every item with the same `evaluate_case()` as the local eval, links each trace to its item, and sends the scores: `correct_behaviour`, `hit_at_5`, `cites_expected_page`, and the judge's `correctness` and `faithfulness` with its reason as the comment. The run itself gets the summary, so two runs can be compared side by side. The first run, `v1-base` (2026-12-31): hit@5 1.00, cites_expected_page 1.00, abstains_on_traps 1.00, correctness 2.92, faithfulness 1.00, 0 errors, 3 min 25 s, the same as the local eval of 2026-12-28.
+
 ## Tests
 
 ```bash
@@ -186,6 +221,14 @@ uv run python -m evals.check_judge        # the judge against 39 hand labels (no
 CHAT_MODEL=gemini-3.1-flash-lite uv run python -m evals.run_eval    # writes evals/results/<date>.json
 CHAT_MODEL=gemini-3.1-flash-lite uv run python -m evals.run_eval --retry-errors
 uv run python -m evals.run_eval --no-judge   # page metrics only, two calls per question
+```
+
+With the Langfuse keys set:
+
+```bash
+uv run python -m evals.experiment upload                                   # dataset docuchat-golden, 30 items
+CHAT_MODEL=gemini-3.1-flash-lite uv run python -m evals.experiment run v1-base   # also writes evals/results/<date>-v1-base.json
+uv run python -m evals.trace_stats --since 2026-12-31                      # latency, tokens and cost per question
 ```
 
 The Gemini API is always faked in tests: no key, no network, no cost. Each database test gets its own temporary database, created and dropped by the fixture, so tests never touch your data.
