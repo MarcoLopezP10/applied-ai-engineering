@@ -182,12 +182,14 @@ The checks are clear-cut cases. They show the judge catches plain mistakes, not 
 
 Each `/ask` is one Langfuse trace: the question and k, the chunks found, the prompt sent to the model and its answer, with the time, tokens and cost of every step. A real trace (2026-12-31):
 
+![A DocuChat trace in Langfuse: answer, search, embed, the embedding call and the generation, with the question as input and the cited answer as output](docs/traza.png)
+
 ```
-answer                0.92 s   question, k = 5
-├─ search             0.27 s   the 5 chunks, with document, page and score
-│  └─ embed           0.24 s   1 text, gemini-embedding-001
-│     └─ embedding    0.23 s
-└─ generation         0.65 s   gemini-3.1-flash-lite, 1,414 tokens in, 18 out, $0.00038
+answer                1.20 s   question, k = 5
+├─ search             0.65 s   the 5 chunks, with document, page and score
+│  └─ embed           0.56 s   1 text, gemini-embedding-001
+│     └─ embedding    0.45 s
+└─ generation         0.54 s   gemini-3.1-flash-lite, 1,437 tokens in, 17 out, $0.00038
 ```
 
 Read back with `evals/trace_stats.py` over 33 questions (30 of the golden set, 3 sent to `/ask`), `gemini-3.1-flash-lite`, k = 5:
