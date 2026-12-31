@@ -1,7 +1,7 @@
 """Latency, tokens and cost per question, read back from the Langfuse traces.
 
     uv run python -m evals.trace_stats --since 2027-01-20
-    uv run python -m evals.trace_stats --since 2027-01-20 --input-price 0.10 --output-price 0.40
+    uv run python -m evals.trace_stats --since 2027-01-20 --input-price 0.25 --output-price 1.50
 
 Every `answer` span is one question, wherever it ran: a call to /ask or an item of an
 experiment. Only the steps under it count, so the judge's calls in an experiment are
@@ -12,7 +12,10 @@ left out. Each question splits into three steps:
     llm            the OpenAI-generation call that writes the answer
 
 Cost is what Langfuse priced (it needs the model's price in Settings > Models), or
-tokens x the prices given here, in USD per million tokens.
+the answer's tokens x the prices given here, in USD per million tokens. The example
+uses the paid-tier prices of gemini-3.1-flash-lite (Gemini pricing page, read
+2026-12-31); the free tier costs nothing. Given prices leave out the query embedding:
+a few tokens at $0.15 per million.
 """
 
 import argparse
