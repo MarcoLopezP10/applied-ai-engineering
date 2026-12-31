@@ -238,13 +238,8 @@ def main() -> None:
 
     results = sorted(results_of(result.item_results), key=lambda r: r.id)
     summary = summarize(results)
-    report = build_report(
-        summary,
-        results,
-        judge_model,
-        langfuse_run=args.name,
-        langfuse_url=result.dataset_run_url or "",
-    )
+    # The run name only: the run's URL holds the Langfuse project id, kept out of git.
+    report = build_report(summary, results, judge_model, langfuse_run=args.name)
     print(json.dumps(report["summary"], indent=2))
     if len(results) != len(result.item_results):
         print(f"{len(result.item_results) - len(results)} items crashed: see the Langfuse run")
@@ -252,7 +247,7 @@ def main() -> None:
     out = RESULTS / f"{report['date']}-{args.name}.json"
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Saved {out.relative_to(EVALS.parent)}")
-    print(f"Langfuse: {result.dataset_run_url}")
+    print(f"Langfuse: {result.experiment_url}")
 
 
 if __name__ == "__main__":
