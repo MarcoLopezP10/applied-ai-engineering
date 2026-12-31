@@ -80,9 +80,15 @@ def test_summary_means_slowest_step_and_given_prices() -> None:
     assert stats.cost_source == "prices given"
 
 
-def test_cost_comes_from_langfuse_when_every_call_is_priced() -> None:
+def test_cost_is_the_llm_calls_priced_by_langfuse() -> None:
     stats = summarize(questions(one_question(cost=0.0001)))
-    assert (stats.cost_per_question, stats.cost_source) == (0.0002, "langfuse")
+    assert (stats.cost_per_question, stats.cost_source) == (0.0001, "langfuse")
+
+
+def test_an_unpriced_embedding_does_not_hide_the_llm_cost() -> None:
+    trace = one_question(cost=0.0001)
+    next(o for o in trace if o.name == "OpenAI-embedding").total_cost = None
+    assert summarize(questions(trace)).cost_source == "langfuse"
 
 
 def test_cost_is_unknown_without_prices() -> None:

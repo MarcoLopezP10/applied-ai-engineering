@@ -11,11 +11,12 @@ left out. Each question splits into three steps:
     vector search  the rest of search: the pgvector query
     llm            the OpenAI-generation call that writes the answer
 
-Cost is what Langfuse priced (it needs the model's price in Settings > Models), or
-the answer's tokens x the prices given here, in USD per million tokens. The example
-uses the paid-tier prices of gemini-3.1-flash-lite (Gemini pricing page, read
-2026-12-31); the free tier costs nothing. Given prices leave out the query embedding:
-a few tokens at $0.15 per million.
+Cost is the LLM call's: what Langfuse priced (it knows gemini-3.1-flash-lite; other
+models need a price in Settings > Models), or its tokens x the prices given here, in
+USD per million tokens. The example uses the paid-tier prices of gemini-3.1-flash-lite
+(Gemini pricing page, read 2026-12-31); the free tier costs nothing. The query
+embedding is left out: Gemini returns no token usage for it, so nothing can price it,
+and it is one short question at $0.15 per million tokens.
 """
 
 import argparse
@@ -92,10 +93,9 @@ def _question(trace_id: str, root: Any, below: list[Any]) -> Question:
     def total(name: str) -> float:
         return sum(_seconds(o) for o in below if o.name == name)
 
-    calls = [o for o in below if o.name in ("OpenAI-generation", "OpenAI-embedding")]
-    generations = [o for o in calls if o.name == "OpenAI-generation"]
+    generations = [o for o in below if o.name == "OpenAI-generation"]
     usage = [o.usage_details or {} for o in generations]
-    costs = [o.total_cost for o in calls]
+    costs = [o.total_cost for o in generations]
     return Question(
         trace_id=trace_id,
         seconds=_seconds(root),
