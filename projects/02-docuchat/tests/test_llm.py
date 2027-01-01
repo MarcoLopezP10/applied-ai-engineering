@@ -2,6 +2,7 @@
 
 import re
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import openai
@@ -10,7 +11,16 @@ from conftest import DAILY_QUOTA_BODY, FakeOpenAIClient, api_error
 
 from app import llm
 from app.config import EMBEDDING_DIM
-from app.llm import RETRY_DELAYS_SECONDS, ChatError, EmbeddingError, chat, embed
+from app.llm import (
+    RETRY_DELAYS_SECONDS,
+    ChatError,
+    EmbeddingError,
+    Usage,
+    chat,
+    chat_json,
+    embed,
+    usage_of,
+)
 
 
 class Sleeps:
@@ -142,7 +152,9 @@ class FakeChatClient:
         finish_reason: str = "stop",
         errors: list[Exception] | None = None,
         no_choices: bool = False,
+        usage: SimpleNamespace | None = None,
     ):
+        self.usage = usage
         self.content = content
         self.finish_reason = finish_reason
         self.errors = list(errors or [])
@@ -158,16 +170,23 @@ class FakeChatClient:
             return SimpleNamespace(choices=[])
         message = SimpleNamespace(content=self.content)
         return SimpleNamespace(
-            choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)]
+            choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)],
+            usage=self.usage,
         )
 
 
+def tokens(prompt: int | None, completion: int | None, total: int | None) -> SimpleNamespace:
+    return SimpleNamespace(prompt_tokens=prompt, completion_tokens=completion, total_tokens=total)
+
+
 def test_chat_returns_the_stripped_answer_of_the_configured_model() -> None:
-    client = FakeChatClient()
-    assert chat("system rules", "the question", client=client) == "An answer [1]."
+    client = FakeChatClient(usage=tokens(1200, 30, 1230))
+    reply = chat("system rules", "the question", client=client)
+    assert reply.text == "An answer [1]."
+    assert reply.usage == Usage(input_tokens=1200, output_tokens=30)
     assert client.calls == [
         {
-            "model": "gemini-3.8-flash",
+            "model": "gemini-3.1-flash-lite",
             "temperature": 0.1,
             "messages": [
                 {"role": "system", "content": "system rules"},
@@ -195,7 +214,7 @@ def test_chat_rejects_empty_or_cut_answers(client: FakeChatClient, message: str)
 def test_chat_retries_transient_errors() -> None:
     client = FakeChatClient(errors=[api_error(503), api_error(429)])
     sleeps = Sleeps()
-    assert chat("s", "u", client=client, sleep=sleeps) == "An answer [1]."
+    assert chat("s", "u", client=client, sleep=sleeps).text == "An answer [1]."
     assert sleeps.delays == list(RETRY_DELAYS_SECONDS[:2])
 
 
@@ -274,3 +293,52 @@ def test_per_minute_429_is_still_retried() -> None:
     assert not llm.is_daily_quota(api_error(429))
     assert llm.is_daily_quota(api_error(429, body=DAILY_QUOTA_BODY))
     assert not llm.is_daily_quota(api_error(503, body=DAILY_QUOTA_BODY))
+
+
+# ---- tokens and the chat provider
+
+
+def test_output_tokens_include_thinking() -> None:
+    # A real Gemma call: completion_tokens=5 but total_tokens=702 for a prompt of 8.
+    assert usage_of(SimpleNamespace(usage=tokens(8, 5, 702))) == Usage(
+        input_tokens=8, output_tokens=694
+    )
+
+
+def test_output_tokens_fall_back_to_completion_without_a_total() -> None:
+    assert usage_of(SimpleNamespace(usage=tokens(8, 5, None))) == Usage(
+        input_tokens=8, output_tokens=5
+    )
+
+
+@pytest.mark.parametrize("usage", [None, tokens(None, None, None)])
+def test_no_usage_gives_none(usage: SimpleNamespace | None) -> None:
+    assert usage_of(SimpleNamespace(usage=usage)) is None
+    assert chat("s", "u", client=FakeChatClient(usage=usage)).usage is None
+
+
+def test_chat_client_is_gemini_by_default() -> None:
+    assert llm.get_chat_client() is llm.get_client()
+
+
+def test_chat_client_follows_chat_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHAT_BASE_URL", "http://localhost:11434/v1/")
+    monkeypatch.setenv("CHAT_API_KEY", "ollama")
+    client = llm.get_chat_client()
+    assert str(client.base_url) == "http://localhost:11434/v1/"
+    assert client.api_key == "ollama"
+    assert client.max_retries == 0
+    assert str(llm.get_client().base_url) == llm.GEMINI_BASE_URL  # embeddings stay
+
+
+def test_chat_uses_the_chat_client_and_the_judge_gemini() -> None:
+    gemini, other = FakeChatClient(content="{}"), FakeChatClient()
+    # patch, not monkeypatch: undone here, before conftest clears the real caches
+    with (
+        patch.object(llm, "get_client", return_value=gemini),
+        patch.object(llm, "get_chat_client", return_value=other),
+    ):
+        chat("s", "u")
+        chat_json([{"role": "user", "content": "grade"}], model="judge")
+    assert len(other.calls) == 1
+    assert [call["model"] for call in gemini.calls] == ["judge"]

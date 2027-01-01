@@ -15,7 +15,7 @@ from app.generate import (
     is_abstention,
 )
 from app.ingest import ingest_pdf
-from app.llm import ChatError
+from app.llm import ChatError, Usage
 from app.main import app, get_chat_model
 from app.retrieval import SearchHit
 
@@ -139,6 +139,13 @@ def test_abstention_returns_the_message_and_keeps_what_was_retrieved(stored: Ses
     assert len(result.retrieved) == 3  # kept, so an eval can tell search and generation apart
 
 
+def test_answer_and_abstention_carry_the_tokens(stored: Session) -> None:
+    usage = Usage(input_tokens=1500, output_tokens=40)
+    answered = answer(stored, "paella", 2, FakeEmbedder(), FakeChat("Rice [1].", usage=usage))
+    abstained = answer(stored, "paella", 2, FakeEmbedder(), FakeChat("NOT_FOUND", usage=usage))
+    assert answered.usage == abstained.usage == usage
+
+
 def test_no_documents_means_no_model_call(session: Session) -> None:
     embedder, chat = FakeEmbedder(), FakeChat()
     result = answer(session, "anything", 5, embedder, chat)
@@ -165,7 +172,13 @@ def test_ask_returns_sources_with_page_and_document(
 
 def test_ask_with_no_documents_abstains(client: TestClient, fake_chat: FakeChat) -> None:
     body = client.post("/ask", json={"question": "What is attention?"}).json()
-    assert body == {"answer": NOT_FOUND_MESSAGE, "found": False, "sources": [], "retrieved": []}
+    assert body == {
+        "answer": NOT_FOUND_MESSAGE,
+        "found": False,
+        "sources": [],
+        "retrieved": [],
+        "usage": None,  # no chunks: the model was not called
+    }
     assert fake_chat.calls == []
 
 

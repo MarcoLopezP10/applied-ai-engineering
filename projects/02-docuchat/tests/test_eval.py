@@ -3,8 +3,9 @@
 import pytest
 
 from app.generate import NOT_FOUND_MESSAGE, AskResponse, Source
-from app.llm import ChatError
+from app.llm import ChatError, Usage
 from evals.judge import JudgeError
+from evals.prices import PRICES
 from evals.run_eval import (
     ABSTAINED_REASON,
     CaseResult,
@@ -13,6 +14,7 @@ from evals.run_eval import (
     failed,
     load_golden_set,
     page_in,
+    percentile,
     previous_results,
     score,
     summarize,
@@ -161,7 +163,10 @@ def test_retry_errors_keeps_good_results_of_the_same_model(tmp_path) -> None:
     good = score(NORMAL, reply(True, [source(1, 3)], [source(1, 3)]))
     bad = failed(TRAP, ChatError("x"))
     path = tmp_path / "today.json"
-    report = {"config": {"chat_model": "m1"}, "cases": [good.model_dump(), bad.model_dump()]}
+    report = {
+        "config": {"chat_model": "m1", "chunk_strategy": "sentences"},
+        "cases": [good.model_dump(), bad.model_dump()],
+    }
     path.write_text(json.dumps(report))
     assert previous_results(path, "m1") == [good]
     with pytest.raises(SystemExit, match="made with m1, not m2"):
@@ -266,7 +271,7 @@ def test_retry_errors_reruns_failed_judges_and_refuses_another_judge(tmp_path) -
     judge_failed = judged(NORMAL, reply(True, [hit], [hit]), Judge(error=JudgeError("x")))
     path = tmp_path / "today.json"
     report = {
-        "config": {"chat_model": "m1", "judge_model": "j1"},
+        "config": {"chat_model": "m1", "judge_model": "j1", "chunk_strategy": "sentences"},
         "cases": [good.model_dump(), judge_failed.model_dump()],
     }
     path.write_text(json.dumps(report))
@@ -302,3 +307,114 @@ def test_evaluate_case_turns_an_api_failure_into_an_error_result(session) -> Non
     judge = Judge()
     result = evaluate_case(session, NORMAL, judge, FakeEmbedder(), FakeChat(error=ChatError("cut")))
     assert (result.failure, result.error, judge.calls) == ("error", "ChatError: cut", 0)
+
+
+# ---- performance: latency, tokens and cost
+
+
+def timed(latency: float, tokens: tuple[int, int] | None = (1000, 20)) -> CaseResult:
+    hit = source(1, 3)
+    result = score(NORMAL, reply(True, [hit], [hit]))
+    update: dict = {"latency_s": latency}
+    if tokens:
+        update |= {"input_tokens": tokens[0], "output_tokens": tokens[1]}
+    return result.model_copy(update=update)
+
+
+def test_percentile_interpolates_and_stays_within_the_values() -> None:
+    values = [float(v) for v in range(1, 11)]  # 1..10
+    assert percentile(values, 50) == pytest.approx(5.5)
+    assert percentile(values, 95) == pytest.approx(9.55)
+    assert percentile([2.0, 100.0], 95) <= 100.0
+    assert percentile([3.0], 95) == 3.0
+    with pytest.raises(ValueError):
+        percentile([], 50)
+
+
+def test_p95_sees_the_slow_tail_the_mean_hides() -> None:
+    latencies = [1.0] * 18 + [9.0, 10.0]
+    summary = summarize([timed(v) for v in latencies])
+    assert summary.latency_p50_s == 1.0
+    assert summary.latency_p95_s == pytest.approx(9.05)
+
+
+def test_answer_tokens_come_from_the_response() -> None:
+    hit = source(1, 3)
+    response = reply(True, [hit], [hit]).model_copy(
+        update={"usage": Usage(input_tokens=1500, output_tokens=42)}
+    )
+    result = score(NORMAL, response)
+    assert (result.input_tokens, result.output_tokens) == (1500, 42)
+
+
+def test_cost_per_question_uses_the_model_price() -> None:
+    # 1000 in and 20 out at 0.25 / 1.50 per million: 0.00025 + 0.00003
+    results = [timed(1.0), timed(2.0)]
+    summary = summarize(results, "gemini-3.1-flash-lite")
+    assert summary.cost_per_question_usd == pytest.approx(0.00028)
+    assert (summary.input_tokens_mean, summary.output_tokens_mean) == (1000.0, 20.0)
+
+
+def test_cost_is_unknown_without_a_price_or_without_tokens() -> None:
+    assert summarize([timed(1.0)], "llama3.2:3b").cost_per_question_usd is None
+    assert summarize([timed(1.0)]).cost_per_question_usd is None
+    no_tokens = [timed(1.0), timed(1.0, tokens=None)]
+    assert summarize(no_tokens, "gemini-3.1-flash-lite").cost_per_question_usd is None
+
+
+def test_failed_calls_are_left_out_of_performance() -> None:
+    results = [timed(1.0), failed(NORMAL, ChatError("cut"))]
+    summary = summarize(results, "gemini-3.1-flash-lite")
+    assert (summary.latency_p50_s, summary.latency_p95_s) == (1.0, 1.0)
+    assert summary.cost_per_question_usd == pytest.approx(0.00028)
+    assert summarize([failed(NORMAL, ChatError("cut"))]).latency_p50_s is None
+
+
+def test_every_price_is_positive() -> None:
+    assert PRICES and all(p.input > 0 and p.output > 0 for p in PRICES.values())
+
+
+def test_retry_errors_refuses_another_chunking(tmp_path, monkeypatch) -> None:
+    import json
+
+    from app.config import get_settings
+
+    path = tmp_path / "today.json"
+    config = {"chat_model": "m1", "judge_model": None, "chunk_strategy": "sentences"}
+    path.write_text(json.dumps({"config": config, "cases": []}))
+    assert previous_results(path, "m1") == []
+    monkeypatch.setenv("CHUNK_STRATEGY", "characters")
+    get_settings.cache_clear()
+    with pytest.raises(SystemExit, match="chunked by sentences, not characters"):
+        previous_results(path, "m1")
+
+
+def test_evaluate_case_times_the_answer_but_not_the_judge(session) -> None:
+    from app.ingest import ingest_pdf
+    from evals.run_eval import evaluate_case
+    from tests.conftest import FakeChat, FakeEmbedder, make_pdf
+
+    ingest_pdf(session, "a.pdf", make_pdf(["The encoder has 6 layers."]), FakeEmbedder())
+    ticks = iter([10.0, 11.25])  # two readings: before and after answer()
+    judge = Judge(*GOOD_GRADES)
+    result = evaluate_case(
+        session, NORMAL, judge, FakeEmbedder(), FakeChat("6 [1]."), clock=lambda: next(ticks)
+    )
+    assert result.latency_s == 1.25
+    assert (result.input_tokens, result.output_tokens) == (1000, 20)
+    assert judge.calls == 2  # judged after the clock stopped
+
+
+def test_index_stats_and_report_record_the_chunking(session) -> None:
+    from app.ingest import ingest_pdf
+    from evals.run_eval import build_report, index_stats
+    from tests.conftest import FakeEmbedder, make_pdf
+
+    ingest_pdf(session, "a.pdf", make_pdf(["abcd", "abcdefgh"]), FakeEmbedder())
+    index = index_stats(session)
+    assert (index.documents, index.chunks, index.mean_chunk_chars) == (1, 2, 6.0)
+    report = build_report(summarize([]), [], None, index)
+    assert report["index"] == index.model_dump()
+    assert report["config"]["chunk_strategy"] == "sentences"
+    assert report["config"]["chunk_overlap"] is None  # characters only
+    assert report["config"]["chat_provider"] == "gemini"

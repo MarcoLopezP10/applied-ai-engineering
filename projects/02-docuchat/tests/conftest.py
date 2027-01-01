@@ -44,9 +44,11 @@ def isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("GOOGLE_API_KEY", "fake-key-for-tests")
     get_settings.cache_clear()
     llm.get_client.cache_clear()
+    llm.get_chat_client.cache_clear()
     yield
     get_settings.cache_clear()
     llm.get_client.cache_clear()
+    llm.get_chat_client.cache_clear()
 
 
 # ---------------------------------------------------------------- fake embeddings
@@ -82,16 +84,22 @@ TOPICS = {"transformer": 0, "attention": 0, "paella": 1, "arroz": 1, "docker": 2
 class FakeChat:
     """Stands in for app.llm.chat: returns a scripted answer and records the prompts."""
 
-    def __init__(self, reply: str = "It is so [1].", error: Exception | None = None):
+    def __init__(
+        self,
+        reply: str = "It is so [1].",
+        error: Exception | None = None,
+        usage: llm.Usage | None = None,
+    ):
         self.reply = reply
         self.error = error
+        self.usage = usage or llm.Usage(input_tokens=1000, output_tokens=20)
         self.calls: list[tuple[str, str]] = []
 
-    def __call__(self, system: str, user: str) -> str:
+    def __call__(self, system: str, user: str) -> llm.Reply:
         self.calls.append((system, user))
         if self.error is not None:
             raise self.error
-        return self.reply
+        return llm.Reply(text=self.reply, usage=self.usage)
 
 
 @pytest.fixture

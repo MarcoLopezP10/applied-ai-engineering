@@ -236,3 +236,63 @@ The guide was written for the v3 SDK; the project uses `langfuse` 5.4.0.
 - `ExperimentResult.dataset_run_url` is deprecated; `experiment_url` replaces it. The URL holds the project id, so it is printed and not saved in `evals/results/`.
 - No `load_dotenv`: pydantic-settings already reads `.env`.
 - Each `answer` span is the root of its trace (`is_root_observation`). In the API it has a parent id from a span the SDK does not export.
+
+## Week 14: experiment on chunking and models
+
+### Setup (2027-01-01, free tier)
+
+One change per run. Fixed: the 30 questions, the judge `gemini-3.5-flash-lite` at temperature 0, `gemini-embedding-001` at 768 dimensions, k = 5, one question at a time. Every run went through `evals.experiment run <name>`, so each is a Langfuse run and a file in `evals/results/`.
+
+Two databases on the same Postgres, with the same 4 documents (the 3 papers and `sample.pdf`, which the first database already had):
+
+| Database | Chunking | Chunks | Mean length |
+|---|---|:---:|:---:|
+| `docuchat` (then) | characters, 1000 / 150 | 223 (49 + 83 + 88 + 3) | 889.6 |
+| `docuchat_sentences` | sentences ≤ 1000, 1-sentence overlap | 230 (53 + 83 + 91 + 3) | 848.4 |
+
+Ingesting the 3 papers took 2 min 26 s, most of it waiting out the 100 embeddings a minute of the free tier (429s, all recovered by the retries). After the decision the `docuchat` database was emptied and ingested again with sentences: 230 chunks, 848.4 on average, the same as `docuchat_sentences`, so the chunker is deterministic.
+
+### Results
+
+| Run | Chunking | Model | hit@5 | cites page | answers | traps | correctness | faithfulness | p50 | p95 | tokens in / out | $/question | time |
+|---|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| A | characters | 3.1-flash-lite | 1.00 | 1.00 | 1.00 | 1.00 | 2.92 | 1.00 | 0.873 | 1.229 | 1,506 / 46.8 | 0.00044669 | 3 min 17 s |
+| A2 | characters | 3.1-flash-lite | 1.00 | 1.00 | 1.00 | 1.00 | 2.92 | 1.00 | 0.908 | 1.203 | 1,506 / 46.4 | 0.00044609 | not timed |
+| B | sentences | 3.1-flash-lite | 1.00 | 0.96 | 0.96 | 1.00 | 2.92 | 1.00 | 0.810 | 1.252 | 1,371 / 43.6 | 0.00040808 | 3 min 28 s |
+| C | sentences | 3.5-flash-lite | 1.00 | 0.92 | 0.96 | 1.00 | 2.92 | 1.00 | 3.496 | 6.842 | 1,371 / 40.1 | 0.00051139 | 5 min 9 s |
+
+0 errors and 0 judge errors in all four. Correctness is 24 × 3 and 1 × 1 in every run.
+
+### Case by case
+
+- Case 7 ("Which generator model does RAG use?"): A and A2 answer with the formula of the generator instead of "BART-large" (correctness 1, faithfulness 1.00, as in weeks 11 to 13). B and C abstain (correctness 1). hit@5 is true in all four: the page is retrieved, the model does not find the name in it.
+- Case 19 ("How can RAG's knowledge be updated without training the model again?"): in C the answer is right (correctness 3) but cites pages 8 and 2; the expected page is 7, which B cited.
+- A against A2: 21 of 30 answers word for word the same, the other 9 reworded, every score the same.
+
+### Latency
+
+p50 and p95 use `statistics.quantiles(method="inclusive")`: linear interpolation between the measured values, so the p95 is never slower than the slowest question. The latency is the answer alone (search and model, retries included), not the judge.
+
+C's latencies split in two: 8 questions under 1.2 s (cases 2, 3, 7, 8, 9, 20, 24 and 29) and the rest 3.0 to 7.2 s, plus case 6 at 34.8 s. The output length does not explain it (case 24 wrote 110 tokens in 0.90 s, trap 27 wrote 3 in 7.16 s). The Langfuse traces of runs A, B and C: 211 calls to `gemini-3.5-flash-lite` (judge in all three, answers in C), median 3.05 s, about 3.9 s at the 90th percentile, max 5.26 s; 60 calls to `gemini-3.1-flash-lite`, median 0.53 s, max 1.18 s. So the model is slow as the judge too, not only when it shares the quota with the answers. No single call took more than 5.26 s, so case 6's 34.8 s was retries.
+
+### Candidates that did not make it (2027-01-01)
+
+- `gemini-2.5-flash-lite` ($0.10 / $0.40, the guide's example prices): listed by the models endpoint, but a call returns 404 "This model models/gemini-2.5-flash-lite is no longer available to new users", pointing to `gemini-3.5-flash-lite`.
+- `gemma-4-31b-it`: first a 503 (high demand), then 43.4 s for "Say hi in 3 words" with its reasoning in the answer (`<thought>*   Task: Say "hi"...`). `gemma-4-26b-a4b-it`: a 60 s timeout, then 12.1 s, same reasoning in the text. Both report `completion_tokens=5` with `total_tokens` 702 and 560 for a prompt of 8: `usage_of()` counts output as total minus input because of this.
+- `gemini-flash-lite-latest`: answered in 1.7 s, but it is an alias, and the model behind it can change between two runs.
+- Ollama: not tried.
+
+### Prices (aistudio.google.com/docs/pricing, read 2027-01-01)
+
+Paid tier, standard, per million tokens: `gemini-3.1-flash-lite` $0.25 in, $1.50 out; `gemini-3.5-flash-lite` $0.30 in, $2.50 out; `gemini-2.5-flash-lite` $0.10 in, $0.40 out. Output includes thinking. The free tier is $0 for all three. The deprecations page lists `gemini-3.1-flash-lite` as deprecated, shutdown 7 May 2027 at the earliest, replacement `gemini-3.5-flash-lite`; `gemini-2.5-flash-lite` has no shutdown date announced.
+
+### What changed from the guide
+
+- Names in English like the rest of the repo: `split_sentences` and `split_page` in `app/ingest.py`, `CHUNK_STRATEGY=characters|sentences`, `scripts/ingest_folder.py` (run with `python -m`). The guide's tests are in `tests/test_chunking.py`, which already held the chunking tests.
+- `chat()` returns a `Reply` with its `Usage`, and `AskResponse` carries it, instead of reading `respuesta.usage` in the generation code: the ChatModel can be faked, so the tokens have to come through its interface.
+- The latency is measured in `evaluate_case()`, around `answer()`, with an injectable clock for the tests. Measured inside `answer()` it would be the same time, but the API does not need to return it.
+- The judge keeps the Gemini client even with `CHAT_BASE_URL` set: the guide's `chat_client` would be used for the answer only, which is the same idea made explicit.
+- The guide's `PRECIO_ENTRADA` and `PRECIO_SALIDA` are a table per model (`evals/prices.py`); a model not in it gets no cost instead of the wrong one.
+- The run B database is `docuchat_sentences`, not `docuchat_frases`.
+- An extra run, A2, repeats A to measure the noise between two identical runs.
+- The default chat model changed from `gemini-3.8-flash`, which no eval had measured, to the winner.

@@ -39,6 +39,7 @@ from evals.run_eval import (
     build_report,
     ensure_documents,
     evaluate_case,
+    index_stats,
     load_golden_set,
     summarize,
 )
@@ -167,7 +168,7 @@ def results_of(item_results: list[Any]) -> list[CaseResult]:
 
 def run_scores(*, item_results: list[Any], **kwargs: Any) -> list[Evaluation]:
     """The run's summary as scores on the run, the numbers to compare between runs."""
-    summary = summarize(results_of(item_results))
+    summary = summarize(results_of(item_results), get_settings().chat_model)
     names = (
         "hit_at_5",
         "cites_expected_page",
@@ -177,6 +178,11 @@ def run_scores(*, item_results: list[Any], **kwargs: Any) -> list[Evaluation]:
         "faithfulness_mean",
         "errors",
         "judge_errors",
+        "latency_p50_s",
+        "latency_p95_s",
+        "input_tokens_mean",
+        "output_tokens_mean",
+        "cost_per_question_usd",
     )
     values = summary.model_dump()
     return [
@@ -222,24 +228,32 @@ def main() -> None:
     session_factory = make_session_factory(engine)
     with session_factory() as session:
         ensure_documents(session, load_golden_set())
+        index = index_stats(session)
     dataset = client.get_dataset(DATASET)
     result = dataset.run_experiment(
         name="docuchat-golden-eval",
         run_name=args.name,
-        description=f"chat {settings.chat_model}, judge {judge_model}",
+        description=(
+            f"chunking {settings.chunk_strategy}, chat {settings.chat_model}, judge {judge_model}"
+        ),
         task=make_task(session_factory, None if args.no_judge else judge_model_complete),
         evaluators=[case_scores],
         run_evaluators=[run_scores],
         max_concurrency=1,  # the free tier allows a few requests a minute
-        metadata={"chat_model": settings.chat_model, "judge_model": str(judge_model)},
+        metadata={
+            "chat_model": settings.chat_model,
+            "judge_model": str(judge_model),
+            "chunk_strategy": settings.chunk_strategy,
+            "chunks": str(index.chunks),
+        },
     )
     client.flush()
     engine.dispose()
 
     results = sorted(results_of(result.item_results), key=lambda r: r.id)
-    summary = summarize(results)
+    summary = summarize(results, settings.chat_model)
     # The run name only: the run's URL holds the Langfuse project id, kept out of git.
-    report = build_report(summary, results, judge_model, langfuse_run=args.name)
+    report = build_report(summary, results, judge_model, index, langfuse_run=args.name)
     print(json.dumps(report["summary"], indent=2))
     if len(results) != len(result.item_results):
         print(f"{len(result.item_results) - len(results)} items crashed: see the Langfuse run")

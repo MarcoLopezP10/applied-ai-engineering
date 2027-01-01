@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,7 +25,15 @@ class Settings(BaseSettings):
     # Required. SecretStr hides the value in repr and logs.
     google_api_key: SecretStr
     database_url: str = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
-    chat_model: str = "gemini-3.8-flash"  # writes the answers (POST /ask)
+    # Writes the answers (POST /ask). Chosen with the week 14 experiment (README,
+    # Experiments): same quality as gemini-3.5-flash-lite, 4x faster and 20% cheaper.
+    # Google retires it on 7 May 2027 at the earliest: rerun run C before then.
+    chat_model: str = "gemini-3.1-flash-lite"
+    # Another OpenAI-compatible provider for the answers only, e.g. Ollama at
+    # http://localhost:11434/v1. Empty: Gemini with GOOGLE_API_KEY. Embeddings and the
+    # judge always stay on Gemini, so answers from two providers are graded the same way.
+    chat_base_url: str | None = None
+    chat_api_key: SecretStr | None = None
     chat_temperature: float = Field(default=0.1, ge=0, le=2)  # low: precision over variety
     # POST /ask waits for the model: each attempt at most 30 s, and no retry starts after
     # 90 s, so the worst case is about 2 minutes (it was 7 with no budget).
@@ -40,8 +49,14 @@ class Settings(BaseSettings):
     # re-embedding everything: its vectors live in a different space.
     embedding_model: str = "gemini-embedding-001"
     embedding_batch_size: int = Field(default=50, ge=1, le=100)  # texts per API call
-    chunk_size: int = Field(default=1000, ge=100)  # characters
-    chunk_overlap: int = Field(default=150, ge=0)
+    # How ingestion cuts each page (app/ingest.py, split_page). "characters": pieces of
+    # chunk_size characters that overlap by chunk_overlap. "sentences": whole sentences
+    # up to chunk_size characters, the next chunk repeating the last sentence. Sentences
+    # won the week 14 experiment: same quality, 9% fewer prompt tokens. Changing it only
+    # affects documents ingested afterwards: stored chunks stay as they were.
+    chunk_strategy: Literal["characters", "sentences"] = "sentences"
+    chunk_size: int = Field(default=1000, ge=100)  # characters, for both strategies
+    chunk_overlap: int = Field(default=150, ge=0)  # characters; "characters" only
     max_upload_mb: int = Field(default=20, ge=1)
     # Tracing with Langfuse (app/tracing.py). Optional: without both keys it is off and
     # nothing leaves this machine. pydantic-settings reads them from the same .env files

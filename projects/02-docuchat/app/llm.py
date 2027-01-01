@@ -15,6 +15,7 @@ from langfuse import observe
 # when tracing is on (app/tracing.py). With tracing off it behaves exactly like it.
 from langfuse.openai import OpenAI
 from openai import APIConnectionError, APIStatusError
+from pydantic import BaseModel
 
 from app.config import EMBEDDING_DIM, get_settings
 
@@ -40,10 +41,24 @@ class EmbeddingError(RuntimeError):
     """The embeddings API answered, but not with what we asked for."""
 
 
-class ChatModel(Protocol):
-    """Anything that answers a system + user prompt with text. Injected like Embedder."""
+class Usage(BaseModel):
+    """Tokens of one chat call, as billed."""
 
-    def __call__(self, system: str, user: str) -> str: ...
+    input_tokens: int
+    output_tokens: int  # includes thinking tokens: they are billed as output
+
+
+class Reply(BaseModel):
+    """A chat answer and what it cost in tokens (None if the provider did not say)."""
+
+    text: str
+    usage: Usage | None = None
+
+
+class ChatModel(Protocol):
+    """Anything that answers a system + user prompt. Injected like Embedder."""
+
+    def __call__(self, system: str, user: str) -> Reply: ...
 
 
 class ChatError(RuntimeError):
@@ -63,6 +78,29 @@ def get_client() -> OpenAI:
         max_retries=0,
         timeout=60.0,
     )
+
+
+@lru_cache
+def get_chat_client() -> OpenAI:
+    """The client for the answers: Gemini's (get_client) unless CHAT_BASE_URL points to
+    another OpenAI-compatible provider. Embeddings and the judge keep using Gemini."""
+    settings = get_settings()
+    if not settings.chat_base_url:
+        return get_client()
+    key = settings.chat_api_key.get_secret_value() if settings.chat_api_key else "none"
+    return OpenAI(api_key=key, base_url=settings.chat_base_url, max_retries=0, timeout=60.0)
+
+
+def usage_of(response: Any) -> Usage | None:
+    """Billed tokens of a chat response. Output is total minus input when the total is
+    there: Gemma models on the Gemini API leave their thinking out of completion_tokens
+    (5 of 702 tokens in one call on 1 Jan 2027) but bill it as output."""
+    usage = getattr(response, "usage", None)
+    if usage is None or usage.prompt_tokens is None:
+        return None
+    total = usage.total_tokens
+    output = total - usage.prompt_tokens if total else usage.completion_tokens
+    return Usage(input_tokens=usage.prompt_tokens, output_tokens=output or 0)
 
 
 def _retry_delay(exc: Exception, attempt: int) -> float:
@@ -208,7 +246,7 @@ def _complete(
     sleep: Callable[[float], None],
     clock: Callable[[], float],
     json_mode: bool = False,
-) -> str:
+) -> Reply:
     """One chat completion with the shared retries, timeout and time budget.
 
     Raises ChatError if the answer is empty or was cut (finish_reason other than
@@ -238,7 +276,7 @@ def _complete(
         raise ChatError(f"The {what.lower()} API returned an empty answer")
     if choice.finish_reason != "stop":
         raise ChatError(f"The answer was cut (finish_reason={choice.finish_reason})")
-    return text
+    return Reply(text=text, usage=usage_of(response))
 
 
 def chat(
@@ -248,11 +286,12 @@ def chat(
     client: Any = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
-) -> str:
-    """The model's answer to one system + user prompt, stripped.
+) -> Reply:
+    """The model's answer to one system + user prompt, stripped, and its tokens.
 
-    Uses one fixed model (no fallbacks), so eval numbers stay comparable. Each attempt
-    waits at most `chat_timeout_seconds`, and no retry starts after `chat_budget_seconds`:
+    Uses one fixed model (no fallbacks), so eval numbers stay comparable, through
+    get_chat_client (Gemini unless CHAT_BASE_URL says otherwise). Each attempt waits at
+    most `chat_timeout_seconds`, and no retry starts after `chat_budget_seconds`:
     someone is waiting on the other side of POST /ask. Raises ChatError if the answer
     is empty or was cut.
     """
@@ -262,7 +301,7 @@ def chat(
         model=settings.chat_model,
         temperature=settings.chat_temperature,
         what="Chat",
-        client=client or get_client(),
+        client=client or get_chat_client(),
         sleep=sleep,
         clock=clock,
     )
@@ -286,8 +325,8 @@ def chat_json(
         model=model,
         temperature=0.0,
         what="Judge",
-        client=client or get_client(),
+        client=client or get_client(),  # always Gemini: the judge must not change
         sleep=sleep,
         clock=clock,
         json_mode=True,
-    )
+    ).text

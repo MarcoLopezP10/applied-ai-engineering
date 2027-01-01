@@ -6,7 +6,7 @@ from langfuse import get_client, observe
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.llm import ChatModel, Embedder
+from app.llm import ChatModel, Embedder, Usage
 from app.retrieval import SearchHit, search
 
 # The model answers this token when the chunks do not contain the answer. A token, not
@@ -39,6 +39,7 @@ class AskResponse(BaseModel):
     found: bool  # False when there is no answer in the documents
     sources: list[Source]  # the retrieved chunks the answer cites, by number
     retrieved: list[Source]  # every chunk given to the model, best first
+    usage: Usage | None = None  # tokens of the model call; None if there was none
 
 
 def build_context(hits: list[SearchHit]) -> str:
@@ -88,9 +89,16 @@ def answer(
     if not retrieved:
         return AskResponse(answer=NOT_FOUND_MESSAGE, found=False, sources=[], retrieved=[])
 
-    text = chat_model(SYSTEM_PROMPT, build_user_prompt(question, hits))
+    reply = chat_model(SYSTEM_PROMPT, build_user_prompt(question, hits))
+    text = reply.text
     if is_abstention(text):
-        return AskResponse(answer=NOT_FOUND_MESSAGE, found=False, sources=[], retrieved=retrieved)
+        return AskResponse(
+            answer=NOT_FOUND_MESSAGE,
+            found=False,
+            sources=[],
+            retrieved=retrieved,
+            usage=reply.usage,  # an abstention costs tokens too
+        )
 
     # A citation to a chunk that does not exist ([7] with 5 chunks) is ignored.
     cited = [n for n in extract_citations(text) if 1 <= n <= len(retrieved)]
@@ -99,4 +107,5 @@ def answer(
         found=True,
         sources=[retrieved[n - 1] for n in cited],
         retrieved=retrieved,
+        usage=reply.usage,
     )
