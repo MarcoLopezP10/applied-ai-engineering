@@ -418,3 +418,27 @@ def test_index_stats_and_report_record_the_chunking(session) -> None:
     assert report["config"]["chunk_strategy"] == "sentences"
     assert report["config"]["chunk_overlap"] is None  # characters only
     assert report["config"]["chat_provider"] == "gemini"
+
+
+@pytest.mark.parametrize("q", [0, 100, -5])
+def test_percentile_outside_1_to_99_is_an_error(q: int) -> None:
+    with pytest.raises(ValueError, match="1 to 99"):
+        percentile([1.0, 2.0, 3.0], q)
+
+
+@pytest.mark.parametrize(
+    ("model", "name"),
+    [
+        ("gemini-3.1-flash-lite", "2027-01-01-sentences-gemini-3.1-flash-lite.json"),
+        ("llama3.2:3b", "2027-01-01-sentences-llama3.2_3b.json"),
+        ("hf.co/org/Model-3B", "2027-01-01-sentences-hf.co_org_Model-3B.json"),
+    ],
+)
+def test_results_file_name_is_safe_for_any_model_name(model: str, name: str) -> None:
+    from datetime import date
+
+    from evals.run_eval import RESULTS, results_path
+
+    path = results_path(date(2027, 1, 1), "sentences", model)
+    assert path.parent == RESULTS
+    assert path.name == name

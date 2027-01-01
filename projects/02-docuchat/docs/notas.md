@@ -250,7 +250,7 @@ Two databases on the same Postgres, with the same 4 documents (the 3 papers and 
 | `docuchat` (then) | characters, 1000 / 150 | 223 (49 + 83 + 88 + 3) | 889.6 |
 | `docuchat_sentences` | sentences ≤ 1000, 1-sentence overlap | 230 (53 + 83 + 91 + 3) | 848.4 |
 
-Ingesting the 3 papers took 2 min 26 s, most of it waiting out the 100 embeddings a minute of the free tier (429s, all recovered by the retries). After the decision the `docuchat` database was emptied and ingested again with sentences: 230 chunks, 848.4 on average, the same as `docuchat_sentences`, so the chunker is deterministic.
+Ingesting the 4 documents took 2 min 26 s, most of it waiting out the 100 embeddings a minute of the free tier (429s, all recovered by the retries). After the decision the `docuchat` database was emptied and ingested again with sentences: 230 chunks, 848.4 on average, the same as `docuchat_sentences`, so the chunker is deterministic.
 
 ### Results
 
@@ -273,7 +273,7 @@ Ingesting the 3 papers took 2 min 26 s, most of it waiting out the 100 embedding
 
 p50 and p95 use `statistics.quantiles(method="inclusive")`: linear interpolation between the measured values, so the p95 is never slower than the slowest question. The latency is the answer alone (search and model, retries included), not the judge.
 
-C's latencies split in two: 8 questions under 1.2 s (cases 2, 3, 7, 8, 9, 20, 24 and 29) and the rest 3.0 to 7.2 s, plus case 6 at 34.8 s. The output length does not explain it (case 24 wrote 110 tokens in 0.90 s, trap 27 wrote 3 in 7.16 s). The Langfuse traces of runs A, B and C: 211 calls to `gemini-3.5-flash-lite` (judge in all three, answers in C), median 3.05 s, about 3.9 s at the 90th percentile, max 5.26 s; 60 calls to `gemini-3.1-flash-lite`, median 0.53 s, max 1.18 s. So the model is slow as the judge too, not only when it shares the quota with the answers. No single call took more than 5.26 s, so case 6's 34.8 s was retries.
+C's latencies split in two: 8 questions under 1.2 s (cases 2, 3, 7, 8, 9, 20, 24 and 29) and the rest 3.0 to 7.2 s, plus case 6 at 34.8 s. The output length does not explain it (case 24 wrote 110 tokens in 0.90 s, trap 27 wrote 3 in 7.16 s). The Langfuse traces of the four runs (17:12 to 17:34 UTC): 228 successful calls to `gemini-3.5-flash-lite` (the judge in all four, the answers in C), median 3.06 s, max 5.26 s, and 45 more that failed and were retried; 91 to `gemini-3.1-flash-lite` (the answers of A, A2 and B, and one `/ask`), median 0.55 s, max 1.18 s. So the model is slow as the judge too, not only when it shares the quota with the answers. No single call took more than 5.26 s, so case 6's 34.8 s was retries.
 
 ### Candidates that did not make it (2027-01-01)
 
@@ -281,6 +281,13 @@ C's latencies split in two: 8 questions under 1.2 s (cases 2, 3, 7, 8, 9, 20, 24
 - `gemma-4-31b-it`: first a 503 (high demand), then 43.4 s for "Say hi in 3 words" with its reasoning in the answer (`<thought>*   Task: Say "hi"...`). `gemma-4-26b-a4b-it`: a 60 s timeout, then 12.1 s, same reasoning in the text. Both report `completion_tokens=5` with `total_tokens` 702 and 560 for a prompt of 8: `usage_of()` counts output as total minus input because of this.
 - `gemini-flash-lite-latest`: answered in 1.7 s, but it is an alias, and the model behind it can change between two runs.
 - Ollama: not tried.
+
+### Fixed after review
+
+- A model name with `/` (as Ollama and OpenRouter name some models) made `evals.run_eval` fail when saving, after the whole run: the file name is now made safe (`results_path`).
+- `percentile(values, 0)` returned the p99 without complaint; it now accepts 1 to 99 only.
+- One unreadable or scanned PDF stopped `scripts/ingest_folder.py`; it is now reported and skipped.
+- A provider that gives input tokens but no output tokens counted 0 output tokens, so a cost too low; the usage is now unknown.
 
 ### Prices (aistudio.google.com/docs/pricing, read 2027-01-01)
 

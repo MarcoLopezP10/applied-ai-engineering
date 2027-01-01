@@ -11,7 +11,7 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
     - El eval mide latencia p50/p95 (solo la respuesta, sin el juez), tokens facturados y coste por pregunta con precios reales por modelo
     - 4 runs con el mismo golden set y el mismo juez: A caracteres (p50 0,87 s, 0,00045 $), A2 repetición de A (mismas notas, p50 +4 %), B frases (p50 0,81 s, 0,00041 $), C frases con `gemini-3.5-flash-lite` (p50 3,50 s, p95 6,84 s, 0,00051 $). Corrección 2,92 y fidelidad 1,00 en los cuatro
     - Decisión: frases y `gemini-3.1-flash-lite`, ahora por defecto. Misma calidad, 9 % menos tokens que por caracteres, y 4 veces más rápido y un 20 % más barato que 3.5-flash-lite
-    - 232 tests en DocuChat
+    - 240 tests en DocuChat
 - Algoritmos (acumulado): _
 - Candidaturas (acumulado): _ · Contactos (acumulado): _
 - Checkpoint de enero (fin de S14: evals, Langfuse y experimento; 20 problemas, 7 candidaturas y 4 contactos): técnico hecho · problemas _ / 20 · candidaturas _ / 7 · contactos _ / 4

@@ -100,7 +100,9 @@ def usage_of(response: Any) -> Usage | None:
         return None
     total = usage.total_tokens
     output = total - usage.prompt_tokens if total else usage.completion_tokens
-    return Usage(input_tokens=usage.prompt_tokens, output_tokens=output or 0)
+    if output is None:
+        return None  # unknown, not zero: a cost from it would be too low
+    return Usage(input_tokens=usage.prompt_tokens, output_tokens=output)
 
 
 def _retry_delay(exc: Exception, attempt: int) -> float:

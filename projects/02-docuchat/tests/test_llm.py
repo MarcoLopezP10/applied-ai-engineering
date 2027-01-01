@@ -311,7 +311,7 @@ def test_output_tokens_fall_back_to_completion_without_a_total() -> None:
     )
 
 
-@pytest.mark.parametrize("usage", [None, tokens(None, None, None)])
+@pytest.mark.parametrize("usage", [None, tokens(None, None, None), tokens(8, None, None)])
 def test_no_usage_gives_none(usage: SimpleNamespace | None) -> None:
     assert usage_of(SimpleNamespace(usage=usage)) is None
     assert chat("s", "u", client=FakeChatClient(usage=usage)).usage is None
