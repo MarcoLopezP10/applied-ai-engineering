@@ -52,7 +52,7 @@ def gemini_like(request: httpx.Request) -> httpx.Response:
             "id": "1",
             "object": "chat.completion",
             "created": 0,
-            "model": "gemini-3.8-flash",
+            "model": "gemini-3.1-flash-lite",
             "choices": [choice],
             "usage": usage,
         },
@@ -137,7 +137,7 @@ def test_the_model_call_is_a_generation_with_prompt_model_and_tokens(
     llm.chat("rules", "the question with chunks", client=gemini)
     generation = finished(exporter)["OpenAI-generation"]
     assert generation.attributes["langfuse.observation.type"] == "generation"
-    assert generation.attributes["langfuse.observation.model.name"] == "gemini-3.8-flash"
+    assert generation.attributes["langfuse.observation.model.name"] == "gemini-3.1-flash-lite"
     assert attribute(generation, "input") == [
         {"role": "system", "content": "rules"},
         {"role": "user", "content": "the question with chunks"},

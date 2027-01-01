@@ -20,6 +20,7 @@ from app.config import get_settings
 from app.db import Document, init_db, make_engine, make_session_factory
 from app.ingest import ingest_pdf
 from app.llm import Embedder, embed
+from app.tracing import configure_tracing, flush_traces
 
 PDFS = Path(__file__).resolve().parent.parent / "docs" / "pdfs"
 
@@ -55,11 +56,15 @@ def main() -> None:
     parser.add_argument("folder", nargs="?", type=Path, default=PDFS)
     args = parser.parse_args()
     settings = get_settings()
+    # Traced like POST /documents when there are Langfuse keys; without them, tracing
+    # is switched off properly instead of warning "no active span" on every batch.
+    configure_tracing(settings)
     engine = make_engine(settings.database_url)
     init_db(engine)
     with make_session_factory(engine)() as session:
         results = ingest_folder(session, args.folder, embed)
     engine.dispose()
+    flush_traces()
     if not results:
         print(f"No PDFs in {args.folder}")
     for result in results:

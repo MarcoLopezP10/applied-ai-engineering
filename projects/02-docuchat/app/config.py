@@ -25,7 +25,10 @@ class Settings(BaseSettings):
     # Required. SecretStr hides the value in repr and logs.
     google_api_key: SecretStr
     database_url: str = "postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat"
-    chat_model: str = "gemini-3.8-flash"  # writes the answers (POST /ask)
+    # Writes the answers (POST /ask). Chosen with the week 14 experiment (README,
+    # Experiments): same quality as gemini-3.5-flash-lite, 4x faster and 20% cheaper.
+    # Google retires it on 7 May 2027 at the earliest: rerun run C before then.
+    chat_model: str = "gemini-3.1-flash-lite"
     # Another OpenAI-compatible provider for the answers only, e.g. Ollama at
     # http://localhost:11434/v1. Empty: Gemini with GOOGLE_API_KEY. Embeddings and the
     # judge always stay on Gemini, so answers from two providers are graded the same way.
@@ -48,9 +51,10 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(default=50, ge=1, le=100)  # texts per API call
     # How ingestion cuts each page (app/ingest.py, split_page). "characters": pieces of
     # chunk_size characters that overlap by chunk_overlap. "sentences": whole sentences
-    # up to chunk_size characters, the next chunk repeating the last sentence. Changing
-    # it only affects documents ingested afterwards: stored chunks stay as they were.
-    chunk_strategy: Literal["characters", "sentences"] = "characters"
+    # up to chunk_size characters, the next chunk repeating the last sentence. Sentences
+    # won the week 14 experiment: same quality, 9% fewer prompt tokens. Changing it only
+    # affects documents ingested afterwards: stored chunks stay as they were.
+    chunk_strategy: Literal["characters", "sentences"] = "sentences"
     chunk_size: int = Field(default=1000, ge=100)  # characters, for both strategies
     chunk_overlap: int = Field(default=150, ge=0)  # characters; "characters" only
     max_upload_mb: int = Field(default=20, ge=1)

@@ -163,7 +163,10 @@ def test_retry_errors_keeps_good_results_of_the_same_model(tmp_path) -> None:
     good = score(NORMAL, reply(True, [source(1, 3)], [source(1, 3)]))
     bad = failed(TRAP, ChatError("x"))
     path = tmp_path / "today.json"
-    report = {"config": {"chat_model": "m1"}, "cases": [good.model_dump(), bad.model_dump()]}
+    report = {
+        "config": {"chat_model": "m1", "chunk_strategy": "sentences"},
+        "cases": [good.model_dump(), bad.model_dump()],
+    }
     path.write_text(json.dumps(report))
     assert previous_results(path, "m1") == [good]
     with pytest.raises(SystemExit, match="made with m1, not m2"):
@@ -268,7 +271,7 @@ def test_retry_errors_reruns_failed_judges_and_refuses_another_judge(tmp_path) -
     judge_failed = judged(NORMAL, reply(True, [hit], [hit]), Judge(error=JudgeError("x")))
     path = tmp_path / "today.json"
     report = {
-        "config": {"chat_model": "m1", "judge_model": "j1"},
+        "config": {"chat_model": "m1", "judge_model": "j1", "chunk_strategy": "sentences"},
         "cases": [good.model_dump(), judge_failed.model_dump()],
     }
     path.write_text(json.dumps(report))
@@ -377,12 +380,12 @@ def test_retry_errors_refuses_another_chunking(tmp_path, monkeypatch) -> None:
     from app.config import get_settings
 
     path = tmp_path / "today.json"
-    config = {"chat_model": "m1", "judge_model": None, "chunk_strategy": "characters"}
+    config = {"chat_model": "m1", "judge_model": None, "chunk_strategy": "sentences"}
     path.write_text(json.dumps({"config": config, "cases": []}))
     assert previous_results(path, "m1") == []
-    monkeypatch.setenv("CHUNK_STRATEGY", "sentences")
+    monkeypatch.setenv("CHUNK_STRATEGY", "characters")
     get_settings.cache_clear()
-    with pytest.raises(SystemExit, match="chunked by characters, not sentences"):
+    with pytest.raises(SystemExit, match="chunked by sentences, not characters"):
         previous_results(path, "m1")
 
 
@@ -412,5 +415,6 @@ def test_index_stats_and_report_record_the_chunking(session) -> None:
     assert (index.documents, index.chunks, index.mean_chunk_chars) == (1, 2, 6.0)
     report = build_report(summarize([]), [], None, index)
     assert report["index"] == index.model_dump()
-    assert report["config"]["chunk_strategy"] == "characters"
+    assert report["config"]["chunk_strategy"] == "sentences"
+    assert report["config"]["chunk_overlap"] is None  # characters only
     assert report["config"]["chat_provider"] == "gemini"

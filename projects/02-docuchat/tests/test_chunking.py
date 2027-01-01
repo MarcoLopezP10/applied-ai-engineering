@@ -172,18 +172,18 @@ def test_sentences_invalid_arguments(size: int, overlap: int) -> None:
 # ---- split_page: the strategy comes from the settings
 
 
-def test_split_page_uses_characters_by_default() -> None:
+def test_split_page_uses_sentences_by_default() -> None:
     settings = get_settings()
-    assert settings.chunk_strategy == "characters"
-    assert split_page(TEXT, settings) == split_text(TEXT, 1000, 150)
+    assert settings.chunk_strategy == "sentences"  # the week 14 experiment's winner
+    assert split_page(TEXT, settings) == split_sentences(TEXT, 1000)
 
 
-def test_split_page_uses_sentences_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CHUNK_STRATEGY", "sentences")
+def test_split_page_uses_characters_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHUNK_STRATEGY", "characters")
     monkeypatch.setenv("CHUNK_SIZE", "120")
-    monkeypatch.setenv("CHUNK_OVERLAP", "20")  # still validated: it must stay < size
+    monkeypatch.setenv("CHUNK_OVERLAP", "20")  # validated for both strategies: < size
     get_settings.cache_clear()
-    assert split_page(TEXT, get_settings()) == split_sentences(TEXT, 120)
+    assert split_page(TEXT, get_settings()) == split_text(TEXT, 120, 20)
 
 
 def test_unknown_strategy_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

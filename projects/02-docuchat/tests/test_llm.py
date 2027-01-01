@@ -186,7 +186,7 @@ def test_chat_returns_the_stripped_answer_of_the_configured_model() -> None:
     assert reply.usage == Usage(input_tokens=1200, output_tokens=30)
     assert client.calls == [
         {
-            "model": "gemini-3.8-flash",
+            "model": "gemini-3.1-flash-lite",
             "temperature": 0.1,
             "messages": [
                 {"role": "system", "content": "system rules"},

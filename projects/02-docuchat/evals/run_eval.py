@@ -393,8 +393,9 @@ def previous_results(
     if config.get("judge_model") != judge_model:
         sys.exit(f"{path.name} was judged by {config.get('judge_model')}, not {judge_model}")
     strategy = get_settings().chunk_strategy
-    if config.get("chunk_strategy", "characters") != strategy:
-        sys.exit(f"{path.name} was chunked by {config.get('chunk_strategy')}, not {strategy}")
+    stored = config.get("chunk_strategy", "characters")  # results before week 14 had no field
+    if stored != strategy:
+        sys.exit(f"{path.name} was chunked by {stored}, not {strategy}")
     results = (CaseResult.model_validate(c) for c in report["cases"])
     return [r for r in results if r.failure != "error" and r.judge_error is None]
 
