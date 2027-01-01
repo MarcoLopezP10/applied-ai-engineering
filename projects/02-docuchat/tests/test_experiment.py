@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from langfuse import get_client
 
 from app.ingest import ingest_pdf
@@ -171,3 +172,15 @@ def test_a_failed_model_call_is_an_error_result_not_a_crash(session) -> None:
     output = task(item=golden_item(NORMAL))
     assert (output["failure"], output["error"]) == ("error", "ChatError: cut")
     assert by_name(case_scores(output=output))["correct_behaviour"].value is False
+
+
+def test_the_run_gets_latency_tokens_and_cost(monkeypatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setenv("CHAT_MODEL", "gemini-3.1-flash-lite")
+    get_settings.cache_clear()
+    output = judged_result() | {"latency_s": 1.5, "input_tokens": 1000, "output_tokens": 20}
+    scores = {s.name: s.value for s in run_scores(item_results=[SimpleNamespace(output=output)])}
+    assert (scores["latency_p50_s"], scores["latency_p95_s"]) == (1.5, 1.5)
+    assert scores["input_tokens_mean"] == 1000
+    assert scores["cost_per_question_usd"] == pytest.approx(0.00028)

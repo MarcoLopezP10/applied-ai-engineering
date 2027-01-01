@@ -7,27 +7,30 @@ and faithfulness, on the golden set.
     uv run python -m evals.run_eval --no-judge       # page metrics only, two calls a question
 
 Uses the real search, the real model and the judge (up to four API calls per question)
-and writes evals/results/<date>.json. The scoring functions are pure, so tests cover
-them without the API.
+and writes evals/results/<date>-<chunking>-<model>.json. The scoring functions are pure,
+so tests cover them without the API.
 """
 
 import argparse
 import json
 import logging
 import os
+import statistics
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Literal
 
 from openai import APIConnectionError, APIStatusError
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db import Document, init_db, make_engine, make_session_factory
+from app.db import Chunk, Document, init_db, make_engine, make_session_factory
 from app.generate import AskResponse, Source, answer
 from app.ingest import ingest_pdf
 from app.llm import (
@@ -35,6 +38,7 @@ from app.llm import (
     ChatModel,
     Embedder,
     EmbeddingError,
+    Usage,
     chat,
     describe_error,
     embed,
@@ -46,6 +50,7 @@ from evals.judge import (
     grade_faithfulness,
     judge_model_complete,
 )
+from evals.prices import PRICES, cost_usd
 
 EVALS = Path(__file__).resolve().parent
 GOLDEN_SET = EVALS / "golden_set.jsonl"
@@ -89,6 +94,11 @@ class CaseResult(BaseModel):
     faithfulness: float | None = None  # share of the answer's claims found in the chunks
     unsupported_claims: list[str] = []
     judge_error: str | None = None
+    # Performance of the answer alone (search + model, without the judge). None when
+    # the call failed or the provider gave no token counts.
+    latency_s: float | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class Summary(BaseModel):
@@ -104,6 +114,24 @@ class Summary(BaseModel):
     correctness_mean: float | None = None  # 1 to 3
     correctness_counts: dict[str, int] = {}  # how many 1s, 2s and 3s
     faithfulness_mean: float | None = None  # 0 to 1, over answers (not abstentions)
+    # Performance, over the questions whose call did not fail. p50 is a normal
+    # question, p95 the slow ones users remember; the mean would hide them.
+    latency_p50_s: float | None = None
+    latency_p95_s: float | None = None
+    input_tokens_mean: float | None = None
+    output_tokens_mean: float | None = None
+    # Paid-tier price (evals/prices.py); None if the model has no known price or a
+    # call has no token counts: an unknown cost is not a cost of zero.
+    cost_per_question_usd: float | None = None
+
+
+class IndexStats(BaseModel):
+    """What the database being searched holds. Stored with every result so two runs
+    that claim different chunking cannot silently share one index."""
+
+    documents: int
+    chunks: int
+    mean_chunk_chars: float
 
 
 def load_golden_set(path: Path = GOLDEN_SET) -> list[GoldenCase]:
@@ -133,6 +161,8 @@ def score(case: GoldenCase, response: AskResponse) -> CaseResult:
         "answer": response.answer,
         "cited_pages": [_label(s) for s in response.sources],
         "retrieved_pages": [_label(s) for s in response.retrieved],
+        "input_tokens": response.usage.input_tokens if response.usage else None,
+        "output_tokens": response.usage.output_tokens if response.usage else None,
     }
     if case.is_trap:
         return CaseResult(
@@ -207,9 +237,41 @@ def _share(values: list[bool]) -> float:
     return round(sum(values) / len(values), 3) if values else 0.0
 
 
-def summarize(results: list[CaseResult]) -> Summary:
+def percentile(values: list[float], q: int) -> float:
+    """The q-th percentile (0-100), interpolating between the two nearest values.
+
+    "inclusive" never goes beyond the slowest value measured: with 30 questions the
+    default ("exclusive") would guess a p95 slower than any of them.
+    """
+    if not values:
+        raise ValueError("No values")
+    if len(values) == 1:
+        return values[0]
+    return statistics.quantiles(values, n=100, method="inclusive")[q - 1]
+
+
+def _cost_per_question(done: list[CaseResult], chat_model: str | None) -> float | None:
+    price = PRICES.get(chat_model or "")
+    if price is None or not done or any(r.input_tokens is None for r in done):
+        return None
+    costs = [
+        cost_usd(Usage(input_tokens=r.input_tokens, output_tokens=r.output_tokens or 0), price)
+        for r in done
+        if r.input_tokens is not None
+    ]
+    return round(sum(costs) / len(costs), 8)
+
+
+def summarize(results: list[CaseResult], chat_model: str | None = None) -> Summary:
     """Rates over every case of each kind. A failed call counts as a miss: it is in
-    the denominator, so errors can only make the numbers worse, never better."""
+    the denominator, so errors can only make the numbers worse, never better.
+
+    Latency, tokens and cost are over the calls that did not fail; the cost uses the
+    price of `chat_model` (None if it has none)."""
+    done = [r for r in results if r.failure != "error"]
+    latencies = [r.latency_s for r in done if r.latency_s is not None]
+    input_tokens = [float(r.input_tokens) for r in done if r.input_tokens is not None]
+    output_tokens = [float(r.output_tokens) for r in done if r.output_tokens is not None]
     normal = [r for r in results if not r.trap]
     traps = [r for r in results if r.trap]
     graded = [r.correctness for r in normal if r.correctness is not None]
@@ -226,6 +288,11 @@ def summarize(results: list[CaseResult]) -> Summary:
         correctness_mean=_mean([float(s) for s in graded]),
         correctness_counts={str(s): graded.count(s) for s in (1, 2, 3)} if graded else {},
         faithfulness_mean=_mean(faithful),
+        latency_p50_s=round(percentile(latencies, 50), 3) if latencies else None,
+        latency_p95_s=round(percentile(latencies, 95), 3) if latencies else None,
+        input_tokens_mean=_mean(input_tokens),
+        output_tokens_mean=_mean(output_tokens),
+        cost_per_question_usd=_cost_per_question(done, chat_model),
     )
 
 
@@ -239,6 +306,14 @@ def ensure_documents(session: Session, cases: list[GoldenCase]) -> None:
             sys.exit(f"{name} is not in the database nor in {PDFS}: run scripts/fetch_papers.py")
         logger.info("Ingesting %s", name)
         ingest_pdf(session, name, path.read_bytes(), embed)
+
+
+def index_stats(session: Session) -> IndexStats:
+    documents = session.scalar(select(func.count(Document.id))) or 0
+    chunks, mean = session.execute(
+        select(func.count(Chunk.id), func.avg(func.length(Chunk.text)))
+    ).one()
+    return IndexStats(documents=documents, chunks=chunks, mean_chunk_chars=round(mean or 0, 1))
 
 
 def current_commit() -> str | None:
@@ -268,14 +343,20 @@ def evaluate_case(
     complete: Complete | None,
     embedder: Embedder = embed,
     chat_model: ChatModel = chat,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> CaseResult:
     """Answer one case (real search and model by default), score it, and with
-    `complete` ask the judge. API failures become an error result, not an exception."""
+    `complete` ask the judge. API failures become an error result, not an exception.
+
+    The latency is the answer's alone, retries included (a user waits for them too),
+    and without the judge, which a user never waits for."""
+    started = clock()
     try:
         response = answer(session, case.question, K, embedder, chat_model)
     except (APIStatusError, APIConnectionError, ChatError, EmbeddingError) as exc:
         return failed(case, exc)
-    result = score(case, response)
+    latency = round(clock() - started, 3)
+    result = score(case, response).model_copy(update={"latency_s": latency})
     if complete is not None:
         result = add_judgement(case, response, result, complete)
     return result
@@ -283,7 +364,7 @@ def evaluate_case(
 
 def run(
     cases: list[GoldenCase], complete: Complete | None = judge_model_complete
-) -> tuple[Summary, list[CaseResult]]:
+) -> tuple[Summary, list[CaseResult], IndexStats]:
     """Answer and score every case; with `complete`, also ask the judge."""
     settings = get_settings()
     engine = make_engine(settings.database_url)
@@ -291,12 +372,13 @@ def run(
     results: list[CaseResult] = []
     with make_session_factory(engine)() as session:
         ensure_documents(session, cases)
+        index = index_stats(session)
         for case in cases:
             result = evaluate_case(session, case, complete)
             results.append(result)
             print(_progress(case, result), flush=True)
     engine.dispose()
-    return summarize(results), results
+    return summarize(results, settings.chat_model), results, index
 
 
 def previous_results(
@@ -310,15 +392,23 @@ def previous_results(
         sys.exit(f"{path.name} was made with {config['chat_model']}, not {chat_model}")
     if config.get("judge_model") != judge_model:
         sys.exit(f"{path.name} was judged by {config.get('judge_model')}, not {judge_model}")
+    strategy = get_settings().chunk_strategy
+    if config.get("chunk_strategy", "characters") != strategy:
+        sys.exit(f"{path.name} was chunked by {config.get('chunk_strategy')}, not {strategy}")
     results = (CaseResult.model_validate(c) for c in report["cases"])
     return [r for r in results if r.failure != "error" and r.judge_error is None]
 
 
 def build_report(
-    summary: Summary, results: list[CaseResult], judge_model: str | None, **extra: str
+    summary: Summary,
+    results: list[CaseResult],
+    judge_model: str | None,
+    index: IndexStats | None = None,
+    **extra: str,
 ) -> dict:
-    """What a results file holds: when, which code, which models and settings, the
-    summary and every case. `extra` adds fields such as the Langfuse run name."""
+    """What a results file holds: when, which code, which models and settings, what
+    the database held, the summary and every case. `extra` adds fields such as the
+    Langfuse run name."""
     settings = get_settings()
     return {
         "date": str(date.today()),
@@ -326,12 +416,18 @@ def build_report(
         **extra,
         "config": {
             "chat_model": settings.chat_model,
+            # Only whether answers came from another provider: the URL can be private.
+            "chat_provider": "other" if settings.chat_base_url else "gemini",
             "judge_model": judge_model,
             "embedding_model": settings.embedding_model,
+            "chunk_strategy": settings.chunk_strategy,
             "chunk_size": settings.chunk_size,
-            "chunk_overlap": settings.chunk_overlap,
+            "chunk_overlap": settings.chunk_overlap
+            if settings.chunk_strategy == "characters"
+            else None,
             "k": K,
         },
+        "index": index.model_dump() if index else None,
         "summary": summary.model_dump(),
         "cases": [r.model_dump() for r in results],
     }
@@ -359,7 +455,8 @@ def main() -> None:
     judge_model = None if args.no_judge else settings.judge_model
 
     cases = load_golden_set()
-    out = RESULTS / f"{date.today()}.json"
+    # One file per day and configuration, so runs A, B and C on one day do not collide.
+    out = RESULTS / f"{date.today()}-{settings.chunk_strategy}-{settings.chat_model}.json"
     kept: list[CaseResult] = []
     if args.retry_errors:
         if not out.is_file():
@@ -370,11 +467,11 @@ def main() -> None:
         print(f"Keeping {len(kept)} results, rerunning {len(cases)}")
     if args.only:
         cases = [c for c in cases if c.id in set(args.only)]
-    summary, results = run(cases, None if args.no_judge else judge_model_complete)
+    summary, results, index = run(cases, None if args.no_judge else judge_model_complete)
     if kept:
         results = sorted(kept + results, key=lambda r: r.id)
-        summary = summarize(results)
-    report = build_report(summary, results, judge_model)
+        summary = summarize(results, settings.chat_model)
+    report = build_report(summary, results, judge_model, index)
     print("\n" + json.dumps(report["summary"], indent=2))
     if args.only:
         return  # a partial run is for debugging; it does not overwrite the day's result
