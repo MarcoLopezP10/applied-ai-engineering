@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import Document, init_db, make_engine, make_session_factory
-from app.ingest import ingest_pdf
+from app.ingest import InvalidPDFError, NoTextError, ingest_pdf
 from app.llm import Embedder, embed
 from app.tracing import configure_tracing, flush_traces
 
@@ -27,19 +27,28 @@ PDFS = Path(__file__).resolve().parent.parent / "docs" / "pdfs"
 
 class Ingested(BaseModel):
     filename: str
-    chunks: int | None  # None: it was already stored and was skipped
+    chunks: int | None  # None: skipped, because it was already stored or unreadable
     mean_chars: float | None = None
+    error: str | None = None  # why an unreadable PDF was skipped
 
 
 def ingest_folder(session: Session, folder: Path, embedder: Embedder) -> list[Ingested]:
-    """Ingest the folder's PDFs, in name order, that the database does not have yet."""
+    """Ingest the folder's PDFs, in name order, that the database does not have yet.
+
+    A PDF that cannot be read or has no text (a scanned image) is reported and skipped,
+    so one bad file does not stop the rest. API errors still stop the run: the PDFs
+    done so far are stored, and running it again carries on from there."""
     stored = set(session.scalars(select(Document.filename)))
     done: list[Ingested] = []
     for pdf in sorted(folder.glob("*.pdf")):
         if pdf.name in stored:
             done.append(Ingested(filename=pdf.name, chunks=None))
             continue
-        document = ingest_pdf(session, pdf.name, pdf.read_bytes(), embedder)
+        try:
+            document = ingest_pdf(session, pdf.name, pdf.read_bytes(), embedder)
+        except (InvalidPDFError, NoTextError) as exc:
+            done.append(Ingested(filename=pdf.name, chunks=None, error=str(exc)))
+            continue
         sizes = [len(chunk.text) for chunk in document.chunks]
         done.append(
             Ingested(
@@ -68,7 +77,9 @@ def main() -> None:
     if not results:
         print(f"No PDFs in {args.folder}")
     for result in results:
-        if result.chunks is None:
+        if result.error is not None:
+            print(f"{result.filename}: skipped, {result.error}")
+        elif result.chunks is None:
             print(f"{result.filename}: already stored, skipped")
         else:
             print(

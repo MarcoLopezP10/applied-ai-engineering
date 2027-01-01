@@ -15,6 +15,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -243,6 +244,8 @@ def percentile(values: list[float], q: int) -> float:
     "inclusive" never goes beyond the slowest value measured: with 30 questions the
     default ("exclusive") would guess a p95 slower than any of them.
     """
+    if not 1 <= q <= 99:
+        raise ValueError(f"Percentile must be 1 to 99, got {q}")
     if not values:
         raise ValueError("No values")
     if len(values) == 1:
@@ -314,6 +317,13 @@ def index_stats(session: Session) -> IndexStats:
         select(func.count(Chunk.id), func.avg(func.length(Chunk.text)))
     ).one()
     return IndexStats(documents=documents, chunks=chunks, mean_chunk_chars=round(mean or 0, 1))
+
+
+def results_path(day: date, chunk_strategy: str, chat_model: str) -> Path:
+    """evals/results/<day>-<chunking>-<model>.json. The model name is made safe for a
+    file name: providers name models like "hf.co/org/model" or "llama3.2:3b"."""
+    model = re.sub(r"[^A-Za-z0-9._-]+", "_", chat_model)
+    return RESULTS / f"{day}-{chunk_strategy}-{model}.json"
 
 
 def current_commit() -> str | None:
@@ -457,7 +467,7 @@ def main() -> None:
 
     cases = load_golden_set()
     # One file per day and configuration, so runs A, B and C on one day do not collide.
-    out = RESULTS / f"{date.today()}-{settings.chunk_strategy}-{settings.chat_model}.json"
+    out = results_path(date.today(), settings.chunk_strategy, settings.chat_model)
     kept: list[CaseResult] = []
     if args.retry_errors:
         if not out.is_file():

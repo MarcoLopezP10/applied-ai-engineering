@@ -50,3 +50,12 @@ def test_uses_the_configured_strategy(
     ).all()
     assert len(chunks) > 1
     assert all(len(text) <= 200 and text.endswith(".") for text in chunks)
+
+
+def test_unreadable_pdfs_are_reported_and_the_rest_ingested(session: Session, folder: Path) -> None:
+    (folder / "0-scanned.pdf").write_bytes(make_pdf([""]))  # a page with no text
+    (folder / "0-broken.pdf").write_bytes(b"not a pdf at all")
+    done = {d.filename: d for d in ingest_folder(session, folder, FakeEmbedder())}
+    assert done["0-broken.pdf"].error == "The file is not a PDF"
+    assert done["0-scanned.pdf"].error and "no extractable text" in done["0-scanned.pdf"].error
+    assert done["a.pdf"].chunks == 1 and done["b.pdf"].chunks  # the good ones still go in
