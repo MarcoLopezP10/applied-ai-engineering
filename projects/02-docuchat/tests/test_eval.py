@@ -350,21 +350,20 @@ def test_answer_tokens_come_from_the_response() -> None:
 def test_cost_per_question_uses_the_model_price() -> None:
     # 1000 in and 20 out at 0.25 / 1.50 per million: 0.00025 + 0.00003
     results = [timed(1.0), timed(2.0)]
-    summary = summarize(results, "gemini-3.1-flash-lite")
+    summary = summarize(results, PRICES["gemini-3.1-flash-lite"])
     assert summary.cost_per_question_usd == pytest.approx(0.00028)
     assert (summary.input_tokens_mean, summary.output_tokens_mean) == (1000.0, 20.0)
 
 
 def test_cost_is_unknown_without_a_price_or_without_tokens() -> None:
-    assert summarize([timed(1.0)], "llama3.2:3b").cost_per_question_usd is None
     assert summarize([timed(1.0)]).cost_per_question_usd is None
     no_tokens = [timed(1.0), timed(1.0, tokens=None)]
-    assert summarize(no_tokens, "gemini-3.1-flash-lite").cost_per_question_usd is None
+    assert summarize(no_tokens, PRICES["gemini-3.1-flash-lite"]).cost_per_question_usd is None
 
 
 def test_failed_calls_are_left_out_of_performance() -> None:
     results = [timed(1.0), failed(NORMAL, ChatError("cut"))]
-    summary = summarize(results, "gemini-3.1-flash-lite")
+    summary = summarize(results, PRICES["gemini-3.1-flash-lite"])
     assert (summary.latency_p50_s, summary.latency_p95_s) == (1.0, 1.0)
     assert summary.cost_per_question_usd == pytest.approx(0.00028)
     assert summarize([failed(NORMAL, ChatError("cut"))]).latency_p50_s is None
@@ -442,3 +441,83 @@ def test_results_file_name_is_safe_for_any_model_name(model: str, name: str) -> 
     path = results_path(date(2027, 1, 1), "sentences", model)
     assert path.parent == RESULTS
     assert path.name == name
+
+
+# ---- prices per configuration
+
+
+def test_price_for_the_configured_gemini_model(monkeypatch) -> None:
+    from app.config import get_settings
+    from evals.prices import price_for
+
+    monkeypatch.setenv("CHAT_MODEL", "gemini-3.5-flash-lite")
+    get_settings.cache_clear()
+    assert price_for(get_settings()) == PRICES["gemini-3.5-flash-lite"]
+
+
+def test_no_price_for_an_unknown_model_or_another_provider(monkeypatch) -> None:
+    from app.config import get_settings
+    from evals.prices import price_for
+
+    monkeypatch.setenv("CHAT_MODEL", "llama3.2:3b")
+    get_settings.cache_clear()
+    assert price_for(get_settings()) is None
+    # Same name as a priced Gemini model, but served by someone else: price unknown.
+    monkeypatch.setenv("CHAT_MODEL", "gemini-3.1-flash-lite")
+    monkeypatch.setenv("CHAT_BASE_URL", "https://example.com/v1")
+    get_settings.cache_clear()
+    assert price_for(get_settings()) is None
+
+
+# ---- the chunking of every document is recorded and checked
+
+
+def test_index_counts_documents_per_chunking(session) -> None:
+    from app.db import Document
+    from app.ingest import ingest_pdf
+    from evals.run_eval import index_stats
+    from tests.conftest import FakeEmbedder, make_pdf
+
+    ingest_pdf(session, "a.pdf", make_pdf(["One. Two."]), FakeEmbedder())
+    session.add(Document(filename="old.pdf", pages=1, chunking=None))  # before week 14
+    session.commit()
+    assert index_stats(session).chunkings == {"sentences/1000": 1, "unknown": 1}
+
+
+def test_check_index_accepts_one_chunking_and_stops_on_a_mix() -> None:
+    from evals.run_eval import IndexStats, check_index
+
+    same = IndexStats(documents=2, chunks=9, mean_chunk_chars=800, chunkings={"sentences/1000": 2})
+    check_index(same, "sentences/1000")  # no exit
+    mixed = same.model_copy(update={"chunkings": {"sentences/1000": 1, "unknown": 1}})
+    with pytest.raises(SystemExit, match=r"chunk by sentences/1000.*\(1 unknown\)"):
+        check_index(mixed, "sentences/1000")
+    with pytest.raises(SystemExit, match="2 sentences/1000"):
+        check_index(same, "characters/1000/150")
+
+
+def test_run_stops_on_a_mixed_database_before_ingesting_anything(
+    database_url, monkeypatch, tmp_path
+) -> None:
+    from sqlalchemy import select
+
+    from app.config import get_settings
+    from app.db import Document, make_engine, make_session_factory
+    from app.ingest import ingest_pdf
+    from evals import run_eval
+    from tests.conftest import FakeEmbedder, make_pdf
+
+    engine = make_engine(database_url)
+    with make_session_factory(engine)() as session:
+        ingest_pdf(session, "a.pdf", make_pdf(["One. Two."]), FakeEmbedder())  # sentences
+    (tmp_path / "b.pdf").write_bytes(make_pdf(["Three."]))  # needed by the case, not stored
+    monkeypatch.setattr(run_eval, "PDFS", tmp_path)
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("CHUNK_STRATEGY", "characters")
+    get_settings.cache_clear()
+    needs_b = NORMAL.model_copy(update={"document": "b.pdf"})
+    with pytest.raises(SystemExit, match="1 sentences/1000"):
+        run_eval.run([needs_b], complete=None)
+    with make_session_factory(engine)() as session:  # b.pdf was not added
+        assert session.scalars(select(Document.filename)).all() == ["a.pdf"]
+    engine.dispose()

@@ -51,7 +51,7 @@ from evals.judge import (
     grade_faithfulness,
     judge_model_complete,
 )
-from evals.prices import PRICES, cost_usd
+from evals.prices import Price, cost_usd, price_for
 
 EVALS = Path(__file__).resolve().parent
 GOLDEN_SET = EVALS / "golden_set.jsonl"
@@ -133,6 +133,9 @@ class IndexStats(BaseModel):
     documents: int
     chunks: int
     mean_chunk_chars: float
+    # Documents per chunking label (Settings.chunking); "unknown" for those ingested
+    # before it was recorded.
+    chunkings: dict[str, int] = {}
 
 
 def load_golden_set(path: Path = GOLDEN_SET) -> list[GoldenCase]:
@@ -253,8 +256,7 @@ def percentile(values: list[float], q: int) -> float:
     return statistics.quantiles(values, n=100, method="inclusive")[q - 1]
 
 
-def _cost_per_question(done: list[CaseResult], chat_model: str | None) -> float | None:
-    price = PRICES.get(chat_model or "")
+def _cost_per_question(done: list[CaseResult], price: Price | None) -> float | None:
     if price is None or not done or any(r.input_tokens is None for r in done):
         return None
     costs = [
@@ -265,12 +267,12 @@ def _cost_per_question(done: list[CaseResult], chat_model: str | None) -> float 
     return round(sum(costs) / len(costs), 8)
 
 
-def summarize(results: list[CaseResult], chat_model: str | None = None) -> Summary:
+def summarize(results: list[CaseResult], price: Price | None = None) -> Summary:
     """Rates over every case of each kind. A failed call counts as a miss: it is in
     the denominator, so errors can only make the numbers worse, never better.
 
-    Latency, tokens and cost are over the calls that did not fail; the cost uses the
-    price of `chat_model` (None if it has none)."""
+    Latency, tokens and cost are over the calls that did not fail; without a `price`
+    (evals/prices.py, price_for) the cost is None."""
     done = [r for r in results if r.failure != "error"]
     latencies = [r.latency_s for r in done if r.latency_s is not None]
     input_tokens = [float(r.input_tokens) for r in done if r.input_tokens is not None]
@@ -295,7 +297,7 @@ def summarize(results: list[CaseResult], chat_model: str | None = None) -> Summa
         latency_p95_s=round(percentile(latencies, 95), 3) if latencies else None,
         input_tokens_mean=_mean(input_tokens),
         output_tokens_mean=_mean(output_tokens),
-        cost_per_question_usd=_cost_per_question(done, chat_model),
+        cost_per_question_usd=_cost_per_question(done, price),
     )
 
 
@@ -316,7 +318,28 @@ def index_stats(session: Session) -> IndexStats:
     chunks, mean = session.execute(
         select(func.count(Chunk.id), func.avg(func.length(Chunk.text)))
     ).one()
-    return IndexStats(documents=documents, chunks=chunks, mean_chunk_chars=round(mean or 0, 1))
+    chunkings = session.execute(
+        select(Document.chunking, func.count(Document.id)).group_by(Document.chunking)
+    ).all()
+    return IndexStats(
+        documents=documents,
+        chunks=chunks,
+        mean_chunk_chars=round(mean or 0, 1),
+        chunkings={label or "unknown": count for label, count in sorted(chunkings, key=str)},
+    )
+
+
+def check_index(index: IndexStats, chunking: str) -> None:
+    """Stop if any document was chunked otherwise than the settings say: search covers
+    every document, so the result would claim one chunking and measure a mix."""
+    other = {label: n for label, n in index.chunkings.items() if label != chunking}
+    if other:
+        found = ", ".join(f"{n} {label}" for label, n in other.items())
+        sys.exit(
+            f"The settings chunk by {chunking}, but the database also has documents chunked "
+            f"otherwise ({found}). Use a database with one chunking (DATABASE_URL), or "
+            "delete those documents and ingest them again."
+        )
 
 
 def results_path(day: date, chunk_strategy: str, chat_model: str) -> Path:
@@ -381,6 +404,9 @@ def run(
     init_db(engine)
     results: list[CaseResult] = []
     with make_session_factory(engine)() as session:
+        # Before ingesting anything: a missing document would be added with the current
+        # chunking, and the database would end up mixed.
+        check_index(index_stats(session), settings.chunking)
         ensure_documents(session, cases)
         index = index_stats(session)
         for case in cases:
@@ -388,7 +414,7 @@ def run(
             results.append(result)
             print(_progress(case, result), flush=True)
     engine.dispose()
-    return summarize(results, settings.chat_model), results, index
+    return summarize(results, price_for(settings)), results, index
 
 
 def previous_results(
@@ -432,6 +458,7 @@ def build_report(
             "judge_model": judge_model,
             "embedding_model": settings.embedding_model,
             "chunk_strategy": settings.chunk_strategy,
+            "chunking": settings.chunking,
             "chunk_size": settings.chunk_size,
             "chunk_overlap": settings.chunk_overlap
             if settings.chunk_strategy == "characters"
@@ -481,7 +508,7 @@ def main() -> None:
     summary, results, index = run(cases, None if args.no_judge else judge_model_complete)
     if kept:
         results = sorted(kept + results, key=lambda r: r.id)
-        summary = summarize(results, settings.chat_model)
+        summary = summarize(results, price_for(settings))
     report = build_report(summary, results, judge_model, index)
     print("\n" + json.dumps(report["summary"], indent=2))
     if args.only:

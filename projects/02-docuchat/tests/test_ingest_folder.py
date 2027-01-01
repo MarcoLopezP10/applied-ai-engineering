@@ -34,6 +34,7 @@ def test_running_twice_skips_what_is_stored(session: Session, folder: Path) -> N
     embedder = FakeEmbedder()
     again = ingest_folder(session, folder, embedder)
     assert [d.chunks for d in again] == [None, None]
+    assert [d.stored_as for d in again] == ["sentences/1000", "sentences/1000"]
     assert embedder.calls == []
 
 

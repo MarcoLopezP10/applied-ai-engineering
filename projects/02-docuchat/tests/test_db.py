@@ -77,3 +77,24 @@ def test_the_app_search_query_uses_the_hnsw_index(session: Session) -> None:
     compiled = statement.compile(session.bind, compile_kwargs={"literal_binds": True})
     plan = "\n".join(row[0] for row in session.execute(text(f"EXPLAIN {compiled}")))
     assert "Index Scan using chunks_embedding_hnsw" in plan
+
+
+def test_ingest_records_the_chunking(session: Session) -> None:
+    document = ingest_pdf(session, "a.pdf", make_pdf(["One. Two."]), FakeEmbedder())
+    assert document.chunking == "sentences/1000"
+
+
+def test_init_db_adds_the_chunking_column_to_an_older_database(database_url: str) -> None:
+    from app.db import init_db, make_engine
+
+    engine = make_engine(database_url)
+    with engine.begin() as conn:  # the schema before week 14
+        conn.execute(text("ALTER TABLE documents DROP COLUMN chunking"))
+        conn.execute(text("INSERT INTO documents (filename, pages) VALUES ('old.pdf', 1)"))
+    init_db(engine)
+    init_db(engine)  # idempotent
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT filename, chunking FROM documents")).all() == [
+            ("old.pdf", None)
+        ]
+    engine.dispose()

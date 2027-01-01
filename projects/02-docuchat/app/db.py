@@ -29,6 +29,9 @@ class Document(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     filename: Mapped[str] = mapped_column(String(255))
     pages: Mapped[int]  # pages with extractable text
+    # How its chunks were made (Settings.chunking). None: ingested before week 14, when
+    # it was not recorded (they were "characters/1000/150" unless the settings changed).
+    chunking: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Deleting a document deletes its chunks: in Python ("all, delete-orphan") and in
     # the database (ON DELETE CASCADE), which passive_deletes lets do the work.
@@ -71,8 +74,18 @@ def make_session_factory(engine: Engine) -> sessionmaker:
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
+# Columns added after the first schema. create_all makes missing tables, never missing
+# columns, so each one is added here too. Idempotent, and enough while the schema only
+# grows by a column now and then; a real change (a rename, a type) calls for Alembic.
+ADDED_COLUMNS = ("ALTER TABLE documents ADD COLUMN IF NOT EXISTS chunking VARCHAR(40)",)
+
+
 def init_db(engine: Engine) -> None:
-    """Create the vector extension, the tables and the HNSW index if they do not exist."""
+    """Create the vector extension, the tables and the HNSW index if they do not exist,
+    and add the columns that older databases lack."""
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for statement in ADDED_COLUMNS:
+            conn.execute(text(statement))

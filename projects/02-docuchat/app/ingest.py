@@ -135,7 +135,7 @@ def ingest_pdf(session: Session, filename: str, pdf_bytes: bytes, embedder: Embe
         raise NoTextError("The PDF has no extractable text (is it a scanned image?)")
 
     vectors = embedder([chunk for _, chunk in pieces])
-    document = Document(filename=filename, pages=len(pages))
+    document = Document(filename=filename, pages=len(pages), chunking=settings.chunking)
     document.chunks = [
         Chunk(page=page, text=chunk, embedding=vector)
         for (page, chunk), vector in zip(pieces, vectors, strict=True)

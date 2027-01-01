@@ -80,3 +80,10 @@ def test_nearer_env_without_the_key_does_not_hide_the_root_key(
     settings = get_settings()
     assert settings.google_api_key.get_secret_value() == "root-key"
     assert settings.chunk_size == 800  # the nearer file wins
+
+
+def test_chunking_label_says_how_documents_are_cut(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert get_settings().chunking == "sentences/1000"
+    monkeypatch.setenv("CHUNK_STRATEGY", "characters")
+    monkeypatch.setenv("CHUNK_OVERLAP", "100")
+    assert Settings(_env_file=None).chunking == "characters/1000/100"

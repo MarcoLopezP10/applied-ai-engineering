@@ -31,12 +31,14 @@ from app.db import init_db, make_engine, make_session_factory
 from app.llm import ChatModel, Embedder, chat, embed
 from app.tracing import configure_tracing
 from evals.judge import Complete, judge_model_complete
+from evals.prices import price_for
 from evals.run_eval import (
     EVALS,
     RESULTS,
     CaseResult,
     GoldenCase,
     build_report,
+    check_index,
     ensure_documents,
     evaluate_case,
     index_stats,
@@ -168,7 +170,7 @@ def results_of(item_results: list[Any]) -> list[CaseResult]:
 
 def run_scores(*, item_results: list[Any], **kwargs: Any) -> list[Evaluation]:
     """The run's summary as scores on the run, the numbers to compare between runs."""
-    summary = summarize(results_of(item_results), get_settings().chat_model)
+    summary = summarize(results_of(item_results), price_for(get_settings()))
     names = (
         "hit_at_5",
         "cites_expected_page",
@@ -227,6 +229,7 @@ def main() -> None:
     init_db(engine)
     session_factory = make_session_factory(engine)
     with session_factory() as session:
+        check_index(index_stats(session), settings.chunking)  # before adding anything
         ensure_documents(session, load_golden_set())
         index = index_stats(session)
     dataset = client.get_dataset(DATASET)
@@ -251,7 +254,7 @@ def main() -> None:
     engine.dispose()
 
     results = sorted(results_of(result.item_results), key=lambda r: r.id)
-    summary = summarize(results, settings.chat_model)
+    summary = summarize(results, price_for(settings))
     # The run name only: the run's URL holds the Langfuse project id, kept out of git.
     report = build_report(summary, results, judge_model, index, langfuse_run=args.name)
     print(json.dumps(report["summary"], indent=2))
