@@ -288,6 +288,8 @@ C's latencies split in two: 8 questions under 1.2 s (cases 2, 3, 7, 8, 9, 20, 24
 - `percentile(values, 0)` returned the p99 without complaint; it now accepts 1 to 99 only.
 - One unreadable or scanned PDF stopped `scripts/ingest_folder.py`; it is now reported and skipped.
 - A provider that gives input tokens but no output tokens counted 0 output tokens, so a cost too low; the usage is now unknown.
+- Each document now records its chunking (`documents.chunking`, e.g. `sentences/1000`), shown by `GET /documents`. `init_db` adds the column to older databases. The eval and the Langfuse runs stop, before ingesting anything, if the database holds another chunking. The two local databases were filled in by re-chunking each PDF and comparing chunk by chunk with what was stored: the 3 papers matched `sentences/1000` only; `sample.pdf` matched both (short pages give the same chunks), and it had been ingested with `sentences/1000`.
+- With `CHAT_BASE_URL` set, the cost is unknown instead of Gemini's price for a model of the same name (`price_for`).
 
 ### Prices (aistudio.google.com/docs/pricing, read 2027-01-01)
 

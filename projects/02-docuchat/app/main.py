@@ -53,6 +53,7 @@ class DocumentOut(BaseModel):
     filename: str
     pages: int
     chunks: int
+    chunking: str | None  # e.g. "sentences/1000"; None if ingested before it was recorded
     created_at: datetime
 
 
@@ -151,6 +152,7 @@ def upload_document(
         filename=document.filename,
         pages=document.pages,
         chunks=len(document.chunks),
+        chunking=document.chunking,
         created_at=document.created_at,
     )
 
@@ -169,6 +171,7 @@ def list_documents(session: SessionDep) -> list[DocumentOut]:
             filename=document.filename,
             pages=document.pages,
             chunks=count,
+            chunking=document.chunking,
             created_at=document.created_at,
         )
         for document, count in rows

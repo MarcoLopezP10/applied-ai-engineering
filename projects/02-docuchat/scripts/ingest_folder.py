@@ -30,6 +30,7 @@ class Ingested(BaseModel):
     chunks: int | None  # None: skipped, because it was already stored or unreadable
     mean_chars: float | None = None
     error: str | None = None  # why an unreadable PDF was skipped
+    stored_as: str | None = None  # the chunking of the copy already stored
 
 
 def ingest_folder(session: Session, folder: Path, embedder: Embedder) -> list[Ingested]:
@@ -38,11 +39,13 @@ def ingest_folder(session: Session, folder: Path, embedder: Embedder) -> list[In
     A PDF that cannot be read or has no text (a scanned image) is reported and skipped,
     so one bad file does not stop the rest. API errors still stop the run: the PDFs
     done so far are stored, and running it again carries on from there."""
-    stored = set(session.scalars(select(Document.filename)))
+    rows = session.execute(select(Document.filename, Document.chunking)).all()
+    stored = {filename: chunking for filename, chunking in rows}
     done: list[Ingested] = []
     for pdf in sorted(folder.glob("*.pdf")):
         if pdf.name in stored:
-            done.append(Ingested(filename=pdf.name, chunks=None))
+            chunking = stored[pdf.name] or "unknown chunking"
+            done.append(Ingested(filename=pdf.name, chunks=None, stored_as=chunking))
             continue
         try:
             document = ingest_pdf(session, pdf.name, pdf.read_bytes(), embedder)
@@ -80,7 +83,7 @@ def main() -> None:
         if result.error is not None:
             print(f"{result.filename}: skipped, {result.error}")
         elif result.chunks is None:
-            print(f"{result.filename}: already stored, skipped")
+            print(f"{result.filename}: already stored ({result.stored_as}), skipped")
         else:
             print(
                 f"{result.filename}: {result.chunks} chunks of {result.mean_chars} characters "

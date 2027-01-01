@@ -31,6 +31,7 @@ def test_upload_stores_pages_and_chunks(client: TestClient, fake_embedder: FakeE
     assert document["filename"] == "paper.pdf"
     assert document["pages"] == 3
     assert document["chunks"] == 3  # short pages: one chunk each
+    assert document["chunking"] == "sentences/1000"
     assert len(fake_embedder.calls) == 1  # all chunks in one embedder call
 
 

@@ -7,7 +7,7 @@ Ask questions about your PDFs. DocuChat answers only from your documents, cites 
 - **Upload a PDF** (`POST /documents`). Text is extracted page by page, split into chunks of whole sentences up to 1,000 characters (each repeating the last sentence of the one before), embedded with Gemini and stored in PostgreSQL with pgvector.
 - **Search by meaning** (`GET /search?q=...&k=5`). The question is embedded with the same model and the closest chunks come back, best first, with document, page and a score.
 - **Ask a question** (`POST /ask`). The 5 closest chunks go to the LLM, numbered. It must answer only with them and cite them as `[1]`, `[2]`... The response has the answer, `found`, the cited chunks (`sources`) and every chunk it saw (`retrieved`). If the chunks do not contain the answer, it abstains.
-- **List and delete documents** (`GET /documents`, `DELETE /documents/{id}`). Deleting a document deletes its chunks.
+- **List and delete documents** (`GET /documents`, `DELETE /documents/{id}`). Each document says how it was chunked (`"chunking": "sentences/1000"`). Deleting a document deletes its chunks.
 - **Nothing half-saved.** Embeddings are computed before anything is written, so a failed upload leaves the database as it was.
 - **Every question is traced** in [Langfuse](https://langfuse.com) when its keys are set: the chunks it found, the prompt, the model, the tokens, the cost and how long each step took. Without keys, tracing is off and nothing else changes.
 - **Clear errors.** Not a PDF → 400. PDF too large → 413. Scanned PDF with no text → 422. Gemini rate limit or outage → 503 with "try again in a minute", in about 2 minutes at most for `/ask`. The key never appears in logs or errors.
@@ -45,7 +45,7 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 | File | Responsibility |
 |---|---|
 | `app/config.py` | `Settings` (pydantic-settings): key as `SecretStr`, database URL, models, chunk strategy and sizes, an optional other provider for the answers. `EMBEDDING_DIM = 768` |
-| `app/db.py` | SQLAlchemy models `Document` and `Chunk`, the HNSW index, engine and `init_db` |
+| `app/db.py` | SQLAlchemy models `Document` (with its `chunking`) and `Chunk`, the HNSW index, engine and `init_db`, which also adds columns that older databases lack |
 | `app/llm.py` | `embed()` (batches, checks and normalizes every vector) and `chat()` (rejects empty or cut answers, returns the text and its billed tokens), with shared retries on 429/5xx. `get_chat_client()` can point the answers at another OpenAI-compatible provider. The OpenAI client is Langfuse's wrapper, so every model call is recorded |
 | `app/tracing.py` | `configure_tracing()`: Langfuse on with both keys, a silent disabled client without them; `flush_traces()` on shutdown |
 | `app/ingest.py` | `extract_pages`, the two chunkers (`split_sentences`, the default, and `split_text`), `split_page` (picks one from `CHUNK_STRATEGY`) and `ingest_pdf` |
@@ -63,13 +63,14 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 | `scripts/ingest_folder.py` | Ingests every PDF of a folder into the configured database, skipping those already stored |
 | `scripts/bench_hnsw.py` | Exact search vs HNSW on 20,000 vectors: latency, build time, recall |
 | `scripts/make_sample_pdf.py` | Builds `docs/sample.pdf`, a 3-page PDF to try the API |
-| `tests/` | 240 tests: both chunkers, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), tracing (spans kept in memory), the Langfuse experiment (tracing off), API and database on a throwaway pgvector database |
+| `tests/` | 248 tests: both chunkers, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), tracing (spans kept in memory), the Langfuse experiment (tracing off), API and database on a throwaway pgvector database |
 
 ## Decisions and trade-offs
 
 - **Chunks are made per page.** A chunk never crosses a page break, so every chunk has one page number to cite. The cost is a few short chunks at the end of pages.
 - **Whole sentences up to 1,000 characters, chosen by an experiment** (see Experiments). Each chunk repeats the last sentence of the one before, so an idea on the border appears whole in one of them. A sentence longer than a chunk is cut by characters. The first chunker, 1,000 characters with 150 of overlap cut at the last space, stays behind `CHUNK_STRATEGY=characters`: it gave the same quality with 9% more tokens.
 - **The answer model can change; the judge and the embeddings cannot.** `CHAT_BASE_URL` sends only the answers to another OpenAI-compatible provider (Ollama, for one). Embeddings live in the database, and scores from two judges are not comparable, so both stay on Gemini.
+- **Every document records its chunking, and the eval refuses a mixed database.** Search covers every document, so a result that says "sentences" on a database holding some character chunks would measure a mix. The check runs before the eval ingests anything, so it cannot create the mix itself.
 - **Output tokens are total minus input.** Gemma on the Gemini API counted 5 `completion_tokens` in a call whose total was 702: the thinking was left out of the count but is billed as output.
 - **768 dimensions, a constant, not a setting.** It is part of the schema (`vector(768)` and its index). Changing it means re-creating the table and re-embedding every document, so it should not be one environment variable away. HNSW in pgvector indexes up to 2,000 dimensions; `gemini-embedding-001` gives 3,072 by default and 768 when asked.
 - **Vectors are normalized by us.** Gemini only normalizes the full 3,072-dimension output; at 768 the norm we measured was 0.58. Cosine distance does not care, but unit vectors make the score easy to read and let us switch to inner product later.
@@ -122,9 +123,9 @@ HNSW turns a scan of every row into a few milliseconds. On data with structure i
 - Scanned PDFs (images) have no text and are rejected; there is no OCR.
 - Upload is synchronous: the request waits for every embedding, from 4 s to over a minute on the free tier. A background job would be the next step.
 - No authentication: every client sees every document. Fine for a local tool, not for a shared one.
-- The schema is created with `create_all`, which never changes existing tables. Migrations (Alembic) come when the schema changes.
+- The schema is created with `create_all`, which never changes existing tables. The one column added since (`documents.chunking`) is added by `init_db` with `ADD COLUMN IF NOT EXISTS`; a real schema change (a rename, a new type) calls for Alembic.
 - The golden set has 30 questions over 3 papers: enough to catch big regressions, not to compare small changes (one question is 4 points of hit@5). In the experiment every configuration tied on quality.
-- A chunk does not record how it was made. Changing `CHUNK_STRATEGY` leaves the stored documents as they were, so one database can mix both. The eval stores the chunk count and mean length with each result to make that visible.
+- Changing `CHUNK_STRATEGY` leaves stored documents as they were, so one database can hold both chunkings. Search works on it, but the eval refuses it (see Decisions). Documents ingested before week 14 have `chunking: null`.
 - `/ask` is slow when Gemini is overloaded: 11 to 82 s per question in December 2026, mostly timeouts and 503s that the retries recovered.
 - The judge checks each claim against all 5 chunks, not against the one it cites: an answer that cites `[2]` for a sentence from `[4]` still counts as faithful.
 - Traces send every question, its chunks and the answer to Langfuse Cloud. Fine for public papers; private documents would need a self-hosted Langfuse or masking.
@@ -232,7 +233,7 @@ How to read it:
 - **C is slow because the model is.** In the Langfuse traces of the four runs, the 228 successful calls to `gemini-3.5-flash-lite` (the judge in every run, the answers in C) took a median of 3.06 s and at most 5.26 s; the 91 to `gemini-3.1-flash-lite` took a median of 0.55 s. 45 more calls to `gemini-3.5-flash-lite` failed and were retried. So C's slowest question, 34.8 s, was retries; that is the max, above the p95.
 - **C's model is also the judge**, so it may grade its own answers kindly. It did not win anyway, and hit@5, citations, traps, latency and cost do not depend on the judge.
 - **Why not a cheaper model.** `gemini-2.5-flash-lite` ($0.10/$0.40) answers 404, "no longer available to new users". Gemma 4 on the Gemini API writes its reasoning into the answer (`<thought>...`), which breaks citations and abstention, and took 43 s for "say hi". `gemini-flash-lite-latest` is an alias that can change model under a running experiment. Ollama was not tried; `CHAT_BASE_URL` and `CHAT_API_KEY` are there for it.
-- **Latency is the answer alone**: search and the model, retries included, without the judge. Cost is at paid-tier prices read on 2027-01-01 (`evals/prices.py`); on the free tier it is $0.
+- **Latency is the answer alone**: search and the model, retries included, without the judge. Cost is at Gemini's paid-tier prices read on 2027-01-01 (`evals/prices.py`); on the free tier it is $0. With `CHAT_BASE_URL` set the cost is unknown: another provider can charge otherwise for a model of the same name.
 - **The choice has a date.** Google lists `gemini-3.1-flash-lite` as deprecated, shutting down on 7 May 2027 at the earliest, with `gemini-3.5-flash-lite` as the replacement. Run C is the measurement to repeat before then.
 
 To repeat it (about 20 minutes with the judge, ingestion included; needs the Langfuse keys for `experiment`, or use `evals.run_eval` with the same variables):

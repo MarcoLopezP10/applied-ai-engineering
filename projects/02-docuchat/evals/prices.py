@@ -11,6 +11,7 @@ Prices change: check the page before comparing with an old result.
 
 from typing import NamedTuple
 
+from app.config import Settings
 from app.llm import Usage
 
 
@@ -28,3 +29,14 @@ PRICES: dict[str, Price] = {
 def cost_usd(usage: Usage, price: Price) -> float:
     """What one call with `usage` costs at `price`."""
     return (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1_000_000
+
+
+def price_for(settings: Settings) -> Price | None:
+    """The price of the configured chat model, or None if it is unknown.
+
+    Unknown also when CHAT_BASE_URL sends the answers elsewhere: these are Gemini's
+    prices, and another provider can serve a model of the same name at another price.
+    """
+    if settings.chat_base_url:
+        return None
+    return PRICES.get(settings.chat_model)

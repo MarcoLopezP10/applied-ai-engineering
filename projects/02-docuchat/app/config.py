@@ -70,6 +70,14 @@ class Settings(BaseSettings):
     )
 
     @property
+    def chunking(self) -> str:
+        """How new documents are chunked, as stored with each one: "sentences/1000" or
+        "characters/1000/150". Two documents with different labels were cut differently."""
+        if self.chunk_strategy == "sentences":
+            return f"sentences/{self.chunk_size}"
+        return f"characters/{self.chunk_size}/{self.chunk_overlap}"
+
+    @property
     def tracing_enabled(self) -> bool:
         keys = (self.langfuse_public_key, self.langfuse_secret_key)
         return all(key is not None and key.get_secret_value().strip() for key in keys)
