@@ -4,6 +4,25 @@ Cada domingo, 15 minutos. La entrada más reciente va arriba. Plan completo en [
 
 ---
 
+## Semana 14 · 25–31 ene 2027 (hecha el 1 ene)
+- Horas: técnico _ h · algoritmos _ h · carrera _ h
+- Hecho:
+    - Troceado por frases (`split_sentences`) elegible con `CHUNK_STRATEGY`, y cliente de chat propio (`CHAT_BASE_URL`) para probar otro proveedor. El juez y los embeddings siguen en Gemini
+    - El eval mide latencia p50/p95 (solo la respuesta, sin el juez), tokens facturados y coste por pregunta con precios reales por modelo
+    - 4 runs con el mismo golden set y el mismo juez: A caracteres (p50 0,87 s, 0,00045 $), A2 repetición de A (mismas notas, p50 +4 %), B frases (p50 0,81 s, 0,00041 $), C frases con `gemini-3.5-flash-lite` (p50 3,50 s, p95 6,84 s, 0,00051 $). Corrección 2,92 y fidelidad 1,00 en los cuatro
+    - Decisión: frases y `gemini-3.1-flash-lite`, ahora por defecto. Misma calidad, 9 % menos tokens que por caracteres, y 4 veces más rápido y un 20 % más barato que 3.5-flash-lite
+    - 232 tests en DocuChat
+- Algoritmos (acumulado): _
+- Candidaturas (acumulado): _ · Contactos (acumulado): _
+- Checkpoint de enero (fin de S14: evals, Langfuse y experimento; 20 problemas, 7 candidaturas y 4 contactos): técnico hecho · problemas _ / 20 · candidaturas _ / 7 · contactos _ / 4
+- Qué falló y qué cambio la semana que viene:
+    - Ningún modelo más barato disponible: `gemini-2.5-flash-lite` da 404 a usuarios nuevos, Gemma 4 mete su razonamiento en la respuesta y tarda 43 s, y `gemini-flash-lite-latest` es un alias que puede cambiar
+    - `gemini-3.1-flash-lite` se retira como pronto el 7 may 2027: repetir el run C antes
+    - En Gemma, `completion_tokens` no cuenta el razonamiento (5 de 702): la salida se calcula como total menos entrada
+    - Con 25 preguntas normales, una pregunta son 4 puntos: todas las configuraciones empatan en calidad
+
+---
+
 ## Semana 13 · 18–24 ene 2027 (hecha el 31 dic)
 - Horas: técnico _ h · algoritmos _ h · carrera _ h
 - Hecho:
