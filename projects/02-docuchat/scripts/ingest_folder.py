@@ -1,0 +1,76 @@
+"""Ingest every PDF of a folder (default docs/pdfs/) into the configured database, with
+the configured chunking, and say how many chunks each one got.
+
+    uv run python -m scripts.ingest_folder
+    CHUNK_STRATEGY=sentences uv run python -m scripts.ingest_folder   # with DATABASE_URL set
+
+A PDF already stored under the same name is skipped, so running it twice adds nothing.
+Its chunks stay as they were made: to re-chunk a document, delete it first (DELETE
+/documents/{id}) or use another database, as the week 14 experiment does.
+"""
+
+import argparse
+from pathlib import Path
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import Document, init_db, make_engine, make_session_factory
+from app.ingest import ingest_pdf
+from app.llm import Embedder, embed
+
+PDFS = Path(__file__).resolve().parent.parent / "docs" / "pdfs"
+
+
+class Ingested(BaseModel):
+    filename: str
+    chunks: int | None  # None: it was already stored and was skipped
+    mean_chars: float | None = None
+
+
+def ingest_folder(session: Session, folder: Path, embedder: Embedder) -> list[Ingested]:
+    """Ingest the folder's PDFs, in name order, that the database does not have yet."""
+    stored = set(session.scalars(select(Document.filename)))
+    done: list[Ingested] = []
+    for pdf in sorted(folder.glob("*.pdf")):
+        if pdf.name in stored:
+            done.append(Ingested(filename=pdf.name, chunks=None))
+            continue
+        document = ingest_pdf(session, pdf.name, pdf.read_bytes(), embedder)
+        sizes = [len(chunk.text) for chunk in document.chunks]
+        done.append(
+            Ingested(
+                filename=pdf.name,
+                chunks=len(sizes),
+                mean_chars=round(sum(sizes) / len(sizes), 1),
+            )
+        )
+    return done
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("folder", nargs="?", type=Path, default=PDFS)
+    args = parser.parse_args()
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    with make_session_factory(engine)() as session:
+        results = ingest_folder(session, args.folder, embed)
+    engine.dispose()
+    if not results:
+        print(f"No PDFs in {args.folder}")
+    for result in results:
+        if result.chunks is None:
+            print(f"{result.filename}: already stored, skipped")
+        else:
+            print(
+                f"{result.filename}: {result.chunks} chunks of {result.mean_chars} characters "
+                f"on average ({settings.chunk_strategy})"
+            )
+
+
+if __name__ == "__main__":
+    main()
