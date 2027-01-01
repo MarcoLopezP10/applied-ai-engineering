@@ -63,7 +63,7 @@ PDF ─► pages (pypdf) ─► chunks per page          question ─► embeddi
 | `scripts/ingest_folder.py` | Ingests every PDF of a folder into the configured database, skipping those already stored |
 | `scripts/bench_hnsw.py` | Exact search vs HNSW on 20,000 vectors: latency, build time, recall |
 | `scripts/make_sample_pdf.py` | Builds `docs/sample.pdf`, a 3-page PDF to try the API |
-| `tests/` | 232 tests: both chunkers, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), tracing (spans kept in memory), the Langfuse experiment (tracing off), API and database on a throwaway pgvector database |
+| `tests/` | 240 tests: both chunkers, PDFs, Gemini clients (fake), config, generation, eval scoring, the judge (scripted), tracing (spans kept in memory), the Langfuse experiment (tracing off), API and database on a throwaway pgvector database |
 
 ## Decisions and trade-offs
 
@@ -229,7 +229,7 @@ How to read it:
 
 - **The only quality differences are two questions.** Case 7 ("Which generator model does RAG use?") gets the formula instead of "BART-large" in A and A2, and an abstention in B and C: correctness 1 either way, but not answering is the safer failure. In C, case 19 is right but cites pages 8 and 2 instead of 7 (cites_expected_page 0.92, against 0.96 for B and 1.00 for A).
 - **A2 sets the noise.** Rerunning A changed the wording of 9 of 30 answers, no score, and p50 by 4%. So B's 7% lower p50 is noise; its 9% fewer input tokens (1,371 against 1,506) are not, since the same chunks give the same prompt every time.
-- **C is slow because the model is.** In runs A, B and C, its 211 calls (as the judge in all three, and the answer model in C) took a median of 3.05 s, against 0.53 s for the 60 answers of `gemini-3.1-flash-lite` (Langfuse traces). Its slowest question took 34.8 s of retries; that is the max, above the p95.
+- **C is slow because the model is.** In the Langfuse traces of the four runs, the 228 successful calls to `gemini-3.5-flash-lite` (the judge in every run, the answers in C) took a median of 3.06 s and at most 5.26 s; the 91 to `gemini-3.1-flash-lite` took a median of 0.55 s. 45 more calls to `gemini-3.5-flash-lite` failed and were retried. So C's slowest question, 34.8 s, was retries; that is the max, above the p95.
 - **C's model is also the judge**, so it may grade its own answers kindly. It did not win anyway, and hit@5, citations, traps, latency and cost do not depend on the judge.
 - **Why not a cheaper model.** `gemini-2.5-flash-lite` ($0.10/$0.40) answers 404, "no longer available to new users". Gemma 4 on the Gemini API writes its reasoning into the answer (`<thought>...`), which breaks citations and abstention, and took 43 s for "say hi". `gemini-flash-lite-latest` is an alias that can change model under a running experiment. Ollama was not tried; `CHAT_BASE_URL` and `CHAT_API_KEY` are there for it.
 - **Latency is the answer alone**: search and the model, retries included, without the judge. Cost is at paid-tier prices read on 2027-01-01 (`evals/prices.py`); on the free tier it is $0.
@@ -241,9 +241,11 @@ To repeat it (about 20 minutes with the judge, ingestion included; needs the Lan
 docker compose exec db psql -U docuchat -c "CREATE DATABASE docuchat_chars"
 export DATABASE_URL=postgresql+psycopg://docuchat:docuchat@localhost:5433/docuchat_chars
 CHUNK_STRATEGY=characters uv run python -m scripts.ingest_folder
+CHUNK_STRATEGY=characters uv run python -m scripts.ingest_folder docs   # sample.pdf: the runs had it too
 CHUNK_STRATEGY=characters uv run python -m evals.experiment run A-characters
 unset DATABASE_URL                                      # the default database, chunked by sentences
 uv run python -m scripts.ingest_folder
+uv run python -m scripts.ingest_folder docs
 uv run python -m evals.experiment run B-sentences
 CHAT_MODEL=gemini-3.5-flash-lite uv run python -m evals.experiment run C-sentences-3.5-lite
 ```
